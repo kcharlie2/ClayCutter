@@ -30,6 +30,7 @@ export const OPTIONS = {
   plateMargin: { label: 'Plate margin', types: [S], value: 3, min: 0 },
   gap: { label: 'Gap from cutter to stamp', types: [B], value: 1, min: 0 },
   space: { label: 'Space around the drawing', types: [B], value: 0, min: 0 },
+  printer: { label: 'Printer', types: [C, S, B], value: 'h2d', choices: ['h2d', 'p1s'], note: 'Bambu Lab, for Bambu Studio files' },
   nozzle: { label: 'Nozzle size', types: [C, S, B], value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; for the thin wall note and Bambu Studio files" },
   filament: { label: 'Filament', types: [C, S, B], value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
 };
