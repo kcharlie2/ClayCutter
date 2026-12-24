@@ -2,6 +2,7 @@
 // Lengths are millimetres. Clipper works in whole microns (U units per mm).
 import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
+import { asInk } from './pieces.js';
 import { steps, wallProfile } from './profile.js';
 
 const C = ClipperLib, U = 1000;
@@ -83,9 +84,7 @@ function paint(items, k, want) {
 
 /** Prepares artwork from readSvg once, so many builds can reuse it. */
 export function readArt(items) {
-  // White-only drawings have nothing to knock out of: treat white as ink.
-  if (!items.some(i => i.fill === 'ink' || i.stroke === 'ink'))
-    items = items.map(i => ({ ...i, fill: i.fill && 'ink', stroke: i.stroke && 'ink' }));
+  items = asInk(items);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const i of items) for (const s of i.subs) for (const [x, y] of s.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const m = Math.max(x1 - x0, y1 - y0);
