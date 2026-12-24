@@ -6,7 +6,19 @@ Turns an SVG drawing into a 3D-printable clay cutter, stamp, or cutter stamp (ST
 - **stamp**: the whole drawing is raised on a plate.
 - **cutterstamp**: a stamp whose outermost boundary is a taller cutter.
 
-## Use
+## Website
+
+A page to upload an SVG, set everything with sliders, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+
+```sh
+npm install
+npm run dev      # open the address it prints
+npm run build    # writes the finished site to dist/
+```
+
+`.github/workflows/website.yml` tests and builds every pull request, and publishes `main` to GitHub Pages. This needs **Settings > Pages > Source: GitHub Actions**, once. A private repository also needs a paid GitHub plan.
+
+## Command line
 
 Needs Node 20 or later.
 
@@ -70,5 +82,9 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
 | `bin/clay-cutter.js` | Command line tool |
+| `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
+| `web/app.js` | The page: settings, upload, making and downloading models |
+| `web/drawing.js`, `web/model.js` | Flat preview and 3D view |
+| `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
-`src/` uses no Node-only features, so a web page can import it. Curved fillets and tapers are built from thin steps. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.
+`src/` uses no Node-only features, so the website runs the same code. Curved fillets and tapers are built from thin steps. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.

@@ -174,13 +174,22 @@ function thinSpots(art) {
   return notes;
 }
 
+/** The part of a drawing that a size refers to: the cut lines for a cutter, the inked artwork otherwise. */
+export function measure(src, type, unit) {
+  const ref = type === 'cutter' ? box([...src.lines.map(l => l.p), ...src.fills]) : box(src.art);
+  if (!(ref.w > 0 || ref.h > 0)) throw Error('No visible lines or shapes were found in this SVG.');
+  const user = n => n / U / src.k; // back to SVG units
+  return {
+    ref,
+    bounds: { x: user(ref.x0), y: user(ref.y0), w: user(ref.w), h: user(ref.h) },
+    natural: [user(ref.w) * unit, user(ref.h) * unit], // mm at 1x
+  };
+}
+
 /** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
 export function build(src, o) {
   const cutter = o.type === 'cutter', notes = [];
-  // The measured size: the cut lines for a cutter, the inked artwork otherwise.
-  const ref = cutter ? box([...src.lines.map(l => l.p), ...src.fills]) : box(src.art);
-  if (!(ref.w > 0 || ref.h > 0)) throw Error('No visible lines or shapes were found in this SVG.');
-  const nat = [ref.w / U / src.k * o.unit, ref.h / U / src.k * o.unit]; // mm at 1x
+  const { ref, natural: nat } = measure(src, o.type, o.unit);
   let sx, sy;
   if (!o.x && !o.y) sx = sy = o.size ? o.size / Math.max(...nat) : o.scale;
   else { // one size sets the other; both together stretch
