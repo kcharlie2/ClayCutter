@@ -30,6 +30,7 @@ export const OPTIONS = {
   plateMargin: { label: 'Plate margin', types: [S], value: 3, min: 0 },
   gap: { label: 'Gap from cutter to stamp', types: [B], value: 1, min: 0 },
   space: { label: 'Space around the drawing', types: [B], value: 0, min: 0 },
+  nozzle: { label: 'Nozzle size', types: [C, S, B], value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; only used to say when something is too thin for it" },
 };
 
 // A cutter stamp needs a shorter blade so the stamp reaches the clay.
@@ -47,7 +48,7 @@ export function normalize(given = {}) {
   if (!o.x && !o.y && !o.size && !(o.scale > 0)) throw Error('The scale factor must be above 0.');
   for (const [id, d] of Object.entries(OPTIONS)) {
     let v = given[id] ?? defaultFor(id, type);
-    if (d.choices) { if (!d.choices.includes(v)) throw Error(`${d.label} must be one of ${d.choices.join(', ')}.`); }
+    if (d.choices) { v = String(v); if (!d.choices.includes(v)) throw Error(`${d.label} must be one of ${d.choices.join(', ')}.`); }
     else if (typeof d.value === 'number') {
       v = v === '' ? NaN : +v;
       if (d.types.includes(type) && !(v >= d.min && v <= 500)) throw Error(`${d.label} must be between ${d.min} and 500 mm.`);

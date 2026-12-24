@@ -8,7 +8,7 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 
 ## Website
 
-A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
 
 ```sh
 npm install
@@ -38,6 +38,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
+| Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
@@ -52,6 +53,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Fillet | 3 mm | | 3 mm |
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
+| Nozzle size | 0.4 mm | 0.4 mm | 0.4 mm |
 
 They are all in `src/options.js`.
 
