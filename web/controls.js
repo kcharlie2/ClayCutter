@@ -14,7 +14,7 @@ export const GROUPS = [
   }],
   ['Stamp', {
     relief: [15, 0.2], stampTaper: [5, 0.1], plateHeight: [15, 0.2],
-    plate: { follow: 'Follows the drawing', rect: 'Rectangle', round: 'Round' }, plateMargin: [20, 0.5], gap: [10, 0.1], space: [20, 0.5],
+    plate: { follow: 'Follows the outline', rect: 'Rectangle (bounding box)', round: 'Round' }, plateMargin: [20, 0.5], gap: [10, 0.1], space: [20, 0.5],
   }],
 ];
 

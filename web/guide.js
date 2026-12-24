@@ -104,7 +104,19 @@ export function growth(type, { fillMode }) {
   return { line: 'keep the line thickness you set', shape: { auto: 'thin ones thicken as you scale up', drawn: 'get thicker as you scale up', trace: 'cut around the edge at the line thickness you set' }[fillMode] };
 }
 
+// A drawing on a sheet of paper, for the settings that turn a picture into shapes.
+const sheet = (x, w, inner, cls = 'sheet') => rect(x, 14, x + w, 134, cls) + inner;
+
 const PICTURES = {
+  cutoff: s => ['Your image', 'A bigger number takes in fainter marks, so lines get thicker. Lower it if shadows or smudges come through.',
+    [[14, 'Lower', 0], [190, 'Higher', 1]].map(([x, name, more]) => sheet(x, 156, leaf(x + 60, 74, 1.1) + (more ? leaf(x + 60, 74, 1.1, 1.1, 'edge') : '')
+      + path(`M${x + 112} 44c14 14 14 40 0 58`, more ? 'mark hot-line' : 'mark')) + text(x + 78, 156, name, 'name', 'middle')).join('') + text(180, 180, `Now ${f(s.cutoff ?? 50)}%`, 'value', 'middle')],
+  speck: s => ['Your image', 'Spots and holes smaller than this are left out. The number is a share of the image’s longest side.',
+    sheet(60, 170, leaf(135, 74, 1.2) + [[80, 40, 4], [205, 60, 5], [190, 112, 3], [84, 110, 5]].map(([x, y, r]) => oval(x, y, r, r, 'spot')).join('')) + pointer(250, 60, 211, 60) + label(254, 60, 'Left out', `under ${f(s.speck ?? 0.5)}%`)],
+  swap: s => ['Your image', 'Off: the dark parts are used. On: the light parts are used, for light art on a dark background.',
+    choices([[false, 'Off: dark parts'], [true, 'On: light parts']], !!s.swap, (on, cx) => rect(cx - 56, 26, cx + 56, 138, on ? 'solid' : 'sheet') + leaf(cx, 82, 1.1, 1.1, 'hot'))],
+  even: s => ['Your image', 'For a photo of a drawing on paper. It removes shadows and uneven light, but can hollow out large dark areas.',
+    choices([[false, 'Off'], [true, 'On: shadow removed']], !!s.even, (on, cx) => rect(cx - 56, 26, cx + 56, 138, 'sheet') + (on ? '' : poly([[cx + 56, 26], [cx + 56, 138], [cx - 30, 138]], 'hot soft')) + leaf(cx, 82, 1.1))],
   kinds(s, type) {
     const cutter = type === 'cutter', trace = cutter && s.fillMode === 'trace';
     const pair = (x, cls, name, grows) => oval(x + 24, 78, 18, 14, cls, 'stroke-width="5"') + arrow(x + 52, 78, x + 72, 78, end) + oval(x + 122, 78, 36, 28, cls, `stroke-width="${grows ? 10 : 5}"`)
@@ -193,7 +205,7 @@ const PICTURES = {
     const v = side(type, s, { cut: 'plate', max: type === 'stamp' ? 11 : 9 });
     return [NOTE, 'A bigger number makes the plate behind the drawing thicker and stiffer.', v.out + tall(v.right + 18, v.Y(v.z0), v.Y(0), v.right + 3, 'Plate thickness', mm(s.plateHeight))];
   },
-  plate: s => [TOP, 'The shape of the plate behind the drawing.', choices([['follow', 'Follows it'], ['rect', 'Rectangle'], ['round', 'Round']], s.plate, (id, cx, on) => {
+  plate: s => [TOP, 'The shape of the plate behind the drawing. Plate margin adds extra space around it.', choices([['follow', 'Follows it'], ['rect', 'Bounding box'], ['round', 'Round']], s.plate, (id, cx, on) => {
     const cls = on ? 'hot' : 'far';
     return (id === 'follow' ? `<g transform="translate(${cx} 84)">${`<path d="${LEAF}" class="${cls} fat"/>`}</g>` : id === 'rect' ? rect(cx - 36, 34, cx + 40, 134, cls) : oval(cx, 84, 54, 54, cls)) + leaf(cx, 84, 1);
   })],
@@ -236,7 +248,7 @@ const OVERVIEW = {
   },
 };
 
-const NAMES = { kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */
