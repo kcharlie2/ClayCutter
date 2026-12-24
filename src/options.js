@@ -30,7 +30,8 @@ export const OPTIONS = {
   plateMargin: { label: 'Plate margin', types: [S], value: 3, min: 0 },
   gap: { label: 'Gap from cutter to stamp', types: [B], value: 1, min: 0 },
   space: { label: 'Space around the drawing', types: [B], value: 0, min: 0 },
-  nozzle: { label: 'Nozzle size', types: [C, S, B], value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; only used to say when something is too thin for it" },
+  nozzle: { label: 'Nozzle size', types: [C, S, B], value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; for the thin wall note and Bambu Studio files" },
+  filament: { label: 'Filament', types: [C, S, B], value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
 };
 
 // A cutter stamp needs a shorter blade so the stamp reaches the clay.
