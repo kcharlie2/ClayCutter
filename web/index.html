@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Clay cutter maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Turn an SVG drawing into a 3D-printable clay cutter, stamp or cutter stamp.">
+<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp or cutter stamp.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -22,10 +22,17 @@
     <fieldset>
       <legend>Drawing</legend>
       <div class="files">
-        <label class="btn main">Upload SVG<input type="file" id="file" accept=".svg,image/svg+xml"></label>
+        <label class="btn main">Upload SVG or image<input type="file" id="file" accept=".svg,image/*"></label>
         <select id="example" aria-label="Open an example"><option value="">Examples</option></select>
       </div>
       <p class="hint" id="name"></p>
+      <div id="tracing" hidden>
+        <p class="hint">The image was turned into filled shapes.</p>
+        <div class="field one" data-field="cutoff"><label for="cutoff">Darkness cutoff</label><output for="cutoff"></output><input type="range" id="cutoff" min="1" max="99" step="1"></div>
+        <div class="field one" data-field="speck"><label for="speck">Ignore spots smaller than</label><output for="speck"></output><input type="range" id="speck" min="0" max="10" step="0.1"></div>
+        <div class="check" data-field="swap"><label for="swap">Swap dark and light</label><input type="checkbox" id="swap"></div>
+        <div class="check" data-field="even"><label for="even">Even out shadows</label><input type="checkbox" id="even"></div>
+      </div>
       <div class="field" data-field="kinds" hidden>
         <ul class="kinds">
           <li id="kind-line"><span><b></b> <span></span></span></li>

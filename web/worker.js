@@ -1,15 +1,19 @@
 // Reads drawings and builds models off the main thread, so the page stays responsive.
+import { trace } from '../src/trace.js';
 import { readSvg, readArt, measure, build, normalize, asInk, splitPieces, pickPieces, TYPES } from '../src/index.js';
 
-let drawing = null;
+let drawing = null, picture = null;
 const sizesOf = (art, unit) => Object.fromEntries(TYPES.map(t => { const { bounds, natural } = measure(art, t, unit); return [t, { bounds, natural }]; }));
 
 const jobs = {
-  open({ text }) {
-    const read = readSvg(text), items = asInk(read.items), pieces = splitPieces(items), art = readArt(items);
+  // Opens SVG text, or a picture. Without either, traces the last picture again with new settings.
+  open({ text, image, tracing }) {
+    if (image) picture = image;
+    const traced = text === undefined ? trace(picture, tracing) : null;
+    const read = readSvg(traced?.svg ?? text), items = asInk(read.items), pieces = splitPieces(items), art = readArt(items);
     const sizes = sizesOf(art, read.unit);
     drawing = { items, pieces, art, unit: read.unit, warnings: read.warnings }; // only replaced once the new drawing is known to work
-    return [{ items, pieces, sizes, warnings: read.warnings }];
+    return [{ items, pieces, sizes, warnings: read.warnings, tracing: traced && { ...tracing, cutoff: traced.cutoff, swap: traced.swap } }];
   },
   // Keeps only some pieces. Answers with the new sizes, or null when nothing is left.
   choose({ on }) {

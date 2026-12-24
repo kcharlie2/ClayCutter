@@ -4,6 +4,7 @@ import { GROUPS, NEEDS } from './controls.js';
 import { growth } from './guide.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
+import { isPicture, readPicture } from './picture.js';
 import { createPopup } from './popup.js';
 import { createPreview } from './drawing.js';
 import { createModelView } from './model.js';
@@ -30,7 +31,7 @@ $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${tit
 }).join('')}</fieldset>`).join('');
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
 
-function nameOf(path) { return path.replace(/^.*[\\/]/, '').replace(/\.svg$/i, ''); }
+function nameOf(path) { return path.replace(/^.*[\\/]/, '').replace(/\.(svg|png|jpe?g|webp|gif|bmp|avif|heic|heif|tiff?)$/i, ''); }
 
 // ---------- state ----------
 // Each type keeps its own settings, because their defaults differ.
@@ -95,7 +96,7 @@ function change(id, value) {
 }
 
 // ---------- page ----------
-const popup = createPopup($('form'), () => ({ type, settings: all[type] }));
+const popup = createPopup($('form'), () => ({ type, settings: { ...all[type], ...drawing?.tracing } }));
 const roundFor = id => (id === 'x' || id === 'y' ? tenths : small);
 const row = (sizes, unit) => `${sizes.map(n => (unit === 'in' ? tenths(n) : +n.toFixed(1))).join(' × ')} ${unit}`;
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
@@ -113,12 +114,14 @@ function render() {
   }
   for (const f of document.querySelectorAll('[data-field]')) {
     const id = f.dataset.field;
+    if (TRACING.includes(id)) continue; // shown together, below
     f.hidden = id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
+  renderTracing();
   if (drawing) {
     $('natural').textContent = `At 1× this drawing is ${row(drawing.sizes[type].natural, 'mm')} (${row(drawing.sizes[type].natural, 'in')}).`;
     $('lines-count').textContent = `Using ${usable().filter(i => drawing.on[i]).length} of ${usable().length} lines and shapes`;
@@ -167,21 +170,53 @@ const ask = (job, data) => new Promise((ok, no) => { waiting.set(++count, { ok, 
 const view = createModelView($('stage'));
 let framed = '', latest = 0;
 
-async function open(getText, name) {
+/** @param source gives { text } of an SVG, or a picture as { image } */
+async function open(source, name) {
   const at = ++latest;
   try {
-    const read = await ask('open', { text: await getText() });
+    const given = await source();
     if (at !== latest) return; // a newer drawing was chosen meanwhile
-    drawing = { name, at, full: read.sizes, sizes: read.sizes, items: read.items, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null };
-    model = null; view?.clear();
-    preview.setDrawing(read.items, read.pieces);
-    TYPES.forEach(fitSize);
-    $('name').textContent = name;
-    problem(read.warnings.join(' '));
-    render();
+    const read = await ask('open', { ...given, tracing: { speck: 0.5, even: false } });
+    if (at !== latest) return;
+    show(read, name, at);
   } catch (e) {
     if (at === latest) problem(e.message + (drawing ? ' The previous drawing is still open.' : ''));
   }
+}
+function show(read, name, at) {
+  // tracing: the settings that turned a picture into this drawing, or null for an SVG
+  drawing = { name, at, full: read.sizes, sizes: read.sizes, items: read.items, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null, tracing: read.tracing };
+  model = null; view?.clear();
+  preview.setDrawing(read.items, read.pieces);
+  TYPES.forEach(fitSize);
+  $('name').textContent = name;
+  problem(read.warnings.join(' '));
+  render();
+}
+const openFile = f => open(async () => (isPicture(f) ? { image: await readPicture(f) } : { text: await f.text() }), nameOf(f.name));
+const openExample = path => open(async () => ({ text: await EXAMPLES[path]() }), nameOf(path));
+
+// ---------- pictures ----------
+const TRACING = ['cutoff', 'speck', 'swap', 'even'];
+let retrace = 0;
+/** Traces the picture again. The lines that were switched off come back, since the shapes are new. */
+function changeTracing(id, value) {
+  // A new kind of picture needs its own cutoff.
+  drawing.tracing = { ...drawing.tracing, [id]: value, ...(id === 'swap' || id === 'even' ? { cutoff: null } : {}) };
+  renderTracing();
+  clearTimeout(retrace);
+  const { name, tracing } = drawing, at = ++latest;
+  retrace = setTimeout(async () => {
+    if (at !== latest) return;
+    try { const read = await ask('open', { tracing }); if (at === latest) show(read, name, at); } catch (e) { if (at === latest) problem(e.message); }
+  }, 60);
+}
+function renderTracing() {
+  const t = drawing?.tracing;
+  $('tracing').hidden = !t;
+  if (!t) return;
+  for (const id of ['swap', 'even']) $(id).checked = t[id];
+  for (const id of ['cutoff', 'speck']) if (t[id] !== null) { $(id).value = t[id]; document.querySelector(`output[for=${id}]`).textContent = `${+t[id].toFixed(1)}%`; }
 }
 
 // ---------- lines and shapes in use ----------
@@ -235,6 +270,7 @@ async function make() {
 $('form').addEventListener('submit', e => { e.preventDefault(); make(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const inch = t.dataset.inch, id = inch || t.dataset.id || (t.type === 'radio' ? t.name : t.id);
+  if (TRACING.includes(id)) return changeTracing(id, t.type === 'checkbox' ? t.checked : +t.value);
   if (id !== 'type' && !(id in all[type])) return;
   change(id, t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.type === 'number' ? (t.value === '' ? NaN : inch ? toMm(+t.value) : +t.value) : t.value);
 });
@@ -248,8 +284,8 @@ $('form').addEventListener('keydown', e => {
   e.target.dispatchEvent(new Event('input', { bubbles: true }));
 });
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
-$('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) open(() => f.text(), nameOf(f.name)); e.target.value = ''; });
-$('example').addEventListener('change', e => { const p = e.target.value; if (p) open(EXAMPLES[p], nameOf(p)); e.target.value = ''; });
+$('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
+$('example').addEventListener('change', e => { const p = e.target.value; if (p) openExample(p); e.target.value = ''; });
 $('reset').addEventListener('click', () => { all[type] = fresh(type); if (drawing) fitSize(type); remember(); render(); });
 $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
@@ -269,8 +305,8 @@ const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.b
 addEventListener('dragenter', e => { e.preventDefault(); drag(true); });
 addEventListener('dragleave', () => drag(false));
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) open(() => f.text(), nameOf(f.name)); });
+addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
 new ResizeObserver(drawFlat).observe($('flat'));
 
 restore(); render();
-open(EXAMPLES[FIRST], nameOf(FIRST));
+openExample(FIRST);
