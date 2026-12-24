@@ -17,7 +17,7 @@ export function setItems(items) {
 export function drawPreview(svg, { bounds: b, size: [w, h], mirror, wall }) {
   const W = svg.clientWidth, H = svg.clientHeight;
   if (!W || !H) return;
-  const px = Math.min((W - 130) / (w || 1), (H - 130) / (h || 1)); // screen pixels per mm
+  const px = Math.max(Math.min((W - 130) / (w || 1), (H - 130) / (h || 1)), 0.1); // screen pixels per mm
   const x0 = (W - w * px) / 2, y0 = (H - h * px) / 2, x1 = x0 + w * px, y1 = y0 + h * px;
   const step = [1, 5, 10, 50, 100].find(s => s * px >= 12) ?? 500, g = step * px;
   const sx = b.w ? w * px / b.w : 1, sy = b.h ? h * px / b.h : 1;

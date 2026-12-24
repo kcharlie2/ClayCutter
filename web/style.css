@@ -18,22 +18,21 @@ header { grid-area: head; padding: 18px 20px 10px; }
 h1 { margin: 0; font-size: 30px; line-height: 1.05; font-weight: 700; }
 p { margin: 0; }
 
-#drawing { grid-area: drawing; position: relative; overflow: hidden; }
-#flat { position: absolute; inset: 0; width: 100%; height: 100%; }
+#drawing { grid-area: drawing; display: flex; flex-direction: column; overflow: hidden; }
+#flat { flex: 1; min-height: 0; width: 100%; }
 #flat text { fill: var(--ink); font-size: 16px; font-weight: 700; }
 #flat .grid { fill: none; stroke: var(--grid); }
 #flat .dim { fill: none; stroke: var(--soft); }
 #flat .ink { fill: var(--ink); } #flat .paper { fill: var(--bg); }
 #flat .line { fill: none; stroke: var(--ink); } #flat .line.paper { stroke: var(--bg); }
-.caption { position: absolute; inset: auto 0 0; padding: 14px 18px; font-size: 14px; color: var(--soft); }
+.caption { padding: 10px 18px 14px; font-size: 14px; color: var(--soft); }
 
-#model { grid-area: model; position: relative; overflow: hidden; background: var(--stage); color: #fff; }
-#stage { position: absolute; inset: 0; transition: opacity .2s; }
-#stage canvas { display: block; touch-action: none; }
+#model { grid-area: model; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--stage); color: #fff; }
+#stage { flex: 1; min-height: 0; position: relative; transition: opacity .2s; }
+#stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
 #model.stale #stage { opacity: .45; }
 #empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; pointer-events: none; }
-#result { position: absolute; inset: auto 0 0; padding: 16px 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; pointer-events: none; }
-#result button { pointer-events: auto; }
+#result { padding: 12px 18px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
 #dims { font-size: 18px; font-weight: 700; } #state, #notes { font-size: 14px; }
 #notes { margin: 6px 0 0; padding-left: 18px; max-width: 60ch; } #notes:empty { display: none; }
 #view { background: none; color: #fff; border-color: #ffffff90; }
@@ -87,8 +86,7 @@ body.drag::after { content: 'Drop the SVG here'; position: fixed; inset: 16px; z
   body { display: block; }
   header { padding: 16px; }
   #drawing { border-block: 1px solid var(--line); }
-  #flat { position: static; display: block; height: 42svh; }
-  .caption { position: static; padding: 0 16px 12px; }
+  #flat { flex: none; height: 42svh; }
   #model { height: 80svh; }
   #fields { overflow: visible; padding: 20px 16px 24px; }
   form { display: block; }
