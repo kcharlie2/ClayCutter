@@ -76,7 +76,16 @@
   <p id="empty">Your 3D model will show here.</p>
   <div id="result" hidden>
     <div role="status"><p id="dims"></p><p id="state"></p><ul id="notes"></ul></div>
-    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button></div>
+    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button><button type="button" id="save-bambu">Download for Bambu H2D</button></div>
+    <details id="usb"><summary>Print from a USB drive on the Bambu H2D</summary>
+      <ol>
+        <li>Open the Bambu H2D file in Bambu Studio. The printer, nozzle, PLA, gyroid infill and Arachne walls are already set.</li>
+        <li>Press <b>Slice plate</b>.</li>
+        <li>Choose <b>File &gt; Export &gt; Export plate sliced file</b> and save it to the USB drive (FAT32 or exFAT).</li>
+        <li>Plug the drive into the printer and pick the file on its screen.</li>
+      </ol>
+      <p>The printer can't read the STL or the Bambu H2D file directly. It needs the sliced file, which ends in .gcode.3mf.</p>
+    </details>
   </div>
 </section>
 <div id="guide" role="tooltip" hidden>

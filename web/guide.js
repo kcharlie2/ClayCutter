@@ -226,10 +226,12 @@ const PICTURES = {
     // The nozzle above the finest wall, both at the same scale.
     const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(type === 'stamp' ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;
     const half = side => poly([[r, y], [r, 50], [r + 16, 30], [r + 16, 10], [78, 10], [78, 48], [r + 20, y]].map(([dx, dy]) => [cx + side * dx, dy]), 'solid');
-    return [NOTE, 'The hole in the printer’s nozzle that plastic comes out of. A wall thinner than the hole may not print, and a line appears under this input when your model has one.',
+    return [NOTE, 'The hole in the printer’s nozzle that plastic comes out of. A wall thinner than the hole may not print, and a line appears under this input when your model has one. The Bambu Studio file is set up for this size.',
       half(-1) + half(1) + rect(cx - r, 50, cx + r, y, 'hot') + rect(cx - w, 100, cx + w, 180, 'solid') + text(cx + w + 12, 160, type === 'stamp' ? 'A raised line' : 'Tip of the wall', 'sub')
         + pointer(238, 70, cx + r - 3, 70) + label(242, 70, 'Nozzle size', mm(n))];
   },
+  filament: s => ['Spools from the side', 'The Bambu Studio file uses the temperatures and speeds for this filament. The model and the STL stay the same.',
+    choices([['bambu', 'Bambu PLA Basic'], ['generic', 'Generic PLA']], s.filament, (id, cx, on) => oval(cx, 82, 52, 52, 'far') + oval(cx, 82, 30, 30, 'line', `stroke-width="24"${on ? ' style="stroke:var(--cobalt)"' : ''}`) + oval(cx, 82, 9, 9, 'sheet'))],
 };
 
 // ---------- one picture for each type, naming its main inputs ----------

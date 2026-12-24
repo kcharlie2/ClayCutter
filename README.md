@@ -8,7 +8,7 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 
 ## Website
 
-A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download it as an STL or as a file for Bambu Studio. Drawings stay in the browser; nothing is sent anywhere.
 
 ```sh
 npm install
@@ -39,6 +39,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
+| Get a file for Bambu Studio | `-o flower.3mf --nozzle 0.4 --filament bambu\|generic` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
@@ -53,7 +54,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Fillet | 3 mm | | 3 mm |
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
-| Nozzle size | 0.4 mm | 0.4 mm | 0.4 mm |
+| Nozzle size, filament | 0.4 mm, Bambu PLA Basic | same | same |
 
 They are all in `src/options.js`.
 
@@ -64,6 +65,12 @@ import { makeModel, toStl } from './src/index.js';
 const model = makeModel(svgText, { type: 'cutter', x: 70, fillet: 3 });
 const bytes = toStl(model.positions);   // model.notes holds any warnings
 ```
+
+## Printing on a Bambu Lab H2D
+
+The .3mf file opens in Bambu Studio with the H2D, the nozzle, PLA, gyroid infill, Arachne walls and the Textured PEI plate set. Everything else is Bambu Lab's standard profile. It is a project, not a print: the H2D only prints sliced files from a USB drive. In Bambu Studio, press **Slice plate**, then **File > Export > Export plate sliced file**, and save it to the drive.
+
+`src/bambu-h2d.js` holds those settings as Bambu Studio 02.05.00 writes them. They come from [Bambu Studio](https://github.com/bambulab/BambuStudio), which is under the AGPL-3.0.
 
 ## How drawings are read
 
@@ -86,6 +93,7 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
+| `src/bambu.js`, `src/bambu-h2d.js`, `src/zip.js` | Mesh to a Bambu Studio project for the H2D, the settings it holds, and the zip file around it |
 | `bin/clay-cutter.js` | Command line tool |
 | `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
 | `web/app.js` | The page: settings, upload, making and downloading models |

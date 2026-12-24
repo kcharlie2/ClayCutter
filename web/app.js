@@ -1,5 +1,6 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
+import { toBambu } from '../src/bambu.js';
 import { GROUPS, NEEDS, PRINTER } from './controls.js';
 import { growth } from './guide.js';
 import { kindOf } from '../src/pieces.js';
@@ -170,7 +171,7 @@ function showState() {
   $('result').hidden = !model;
   $('empty').hidden = !!model;
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
-  $('save').disabled = !current;
+  $('save').disabled = $('save-bambu').disabled = !current;
   if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
   if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size includes the ${model.type === 'stamp' ? 'plate' : 'border'}.` : 'Settings have changed. Update the model to download it.';
 }
@@ -305,14 +306,24 @@ $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
-$('save').addEventListener('click', () => {
+function download(bytes, mime, ending) {
   const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp' }[model.type];
   const a = Object.assign(document.createElement('a'), {
-    href: URL.createObjectURL(new Blob([toStl(model.positions)], { type: 'model/stl' })),
-    download: `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm.stl`,
+    href: URL.createObjectURL(new Blob([bytes], { type: mime })),
+    download: `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`,
   });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('save').addEventListener('click', () => download(toStl(model.positions), 'model/stl', '.stl'));
+$('save-bambu').addEventListener('click', async () => {
+  const { nozzle, filament } = all[type], from = model;
+  problem('');
+  try {
+    const bytes = await toBambu(from, { nozzle, filament, name: from.name });
+    if (from === model) download(bytes, 'model/3mf', `-H2D-${nozzle}-nozzle.3mf`);
+    $('usb').open = true;
+  } catch (e) { problem(e.message); }
 });
 let depth = 0;
 const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.body.classList.toggle('drag', depth > 0); };
