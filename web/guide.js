@@ -2,10 +2,11 @@
 // so they change as a slider moves. Pressing "Make 3D model" is not needed.
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
 import { wallProfile } from '../src/profile.js';
+import { small } from './inches.js';
 
 const W = 360, H = 190;
 const f = n => +n.toFixed(2);
-const mm = n => `${f(n)} mm`;
+const mm = n => `${f(n)} mm / ${small(n)} in`;
 
 // ---------- drawing pieces, in picture units ----------
 const text = (x, y, t, cls = 'name', anchor = 'start') => `<text x="${f(x)}" y="${f(y)}" class="${cls}" text-anchor="${anchor}">${t}</text>`;

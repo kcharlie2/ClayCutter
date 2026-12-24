@@ -8,7 +8,7 @@ Turns an SVG drawing into a 3D-printable clay cutter, stamp, or cutter stamp (ST
 
 ## Website
 
-A page to upload an SVG, click lines to leave them out, tell drawn lines from filled shapes by color, set everything with sliders, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+A page to upload an SVG, click lines to leave them out, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
 
 ```sh
 npm install
@@ -86,6 +86,7 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `bin/clay-cutter.js` | Command line tool |
 | `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
 | `web/app.js` | The page: settings, upload, making and downloading models |
+| `web/inches.js` | Shows mm as inches and turns typed inches into mm |
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
 | `web/drawing.js`, `web/model.js` | Flat preview and 3D view |

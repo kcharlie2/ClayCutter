@@ -3,6 +3,7 @@ import { toStl } from '../src/stl.js';
 import { GROUPS, NEEDS } from './controls.js';
 import { growth } from './guide.js';
 import { kindOf } from '../src/pieces.js';
+import { INCH, tenths, small, boxed, toMm } from './inches.js';
 import { createPopup } from './popup.js';
 import { createPreview } from './drawing.js';
 import { createModelView } from './model.js';
@@ -14,8 +15,9 @@ const STORE = 'clay-cutter-maker';
 
 // ---------- controls ----------
 const slider = (id, label, unit, [min, max, step], hint) => `<div class="field" data-field="${id}"><label for="${id}">${label}</label>
-  <input type="range" data-id="${id}" min="${min}" max="${max}" step="${step}" aria-label="${label}, slider">
-  <span class="num"><input type="number" id="${id}" min="${min}" step="any" inputmode="decimal"><i>${unit}</i></span>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+  <span class="num"><input type="number" id="${id}" min="${min}" step="any" inputmode="decimal"${unit === 'mm' ? ` aria-label="${label}, mm"` : ''}><i>${unit}</i></span>${unit === 'mm' ? `
+  <span class="num"><input type="number" data-inch="${id}" min="${min / INCH}" step="any" inputmode="decimal" aria-label="${label}, inches"><i>in</i></span>` : ''}
+  <input type="range" data-id="${id}" min="${min}" max="${max}" step="${step}" aria-label="${label}, slider">${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
 const check = (id, label) => `<div class="check" data-field="${id}"><label for="${id}">${label}</label><input type="checkbox" id="${id}"></div>`;
 
 $('sizes').innerHTML = slider('x', 'Width (X)', 'mm', [1, 200, 0.5]) + slider('y', 'Height (Y)', 'mm', [1, 200, 0.5]) + check('lock', 'Keep proportions')
@@ -94,6 +96,8 @@ function change(id, value) {
 
 // ---------- page ----------
 const popup = createPopup($('form'), () => ({ type, settings: all[type] }));
+const roundFor = id => (id === 'x' || id === 'y' ? tenths : small);
+const row = (sizes, unit) => `${sizes.map(n => (unit === 'in' ? tenths(n) : +n.toFixed(1))).join(' × ')} ${unit}`;
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
@@ -102,6 +106,8 @@ function render() {
     const e = $(id);
     if (e.type === 'checkbox') { e.checked = s[id]; continue; }
     if (e !== document.activeElement) e.value = (id === 'x' || id === 'y') && s.lock && id !== s.axis && s[id] ? +s[id].toFixed(1) : tidy(s[id]);
+    const inch = document.querySelector(`[data-inch=${id}]`);
+    if (inch && inch !== document.activeElement) inch.value = boxed(+s[id], roundFor(id));
     const range = document.querySelector(`[data-id=${id}]`);
     if (range && range !== document.activeElement) range.value = s[id];
   }
@@ -114,7 +120,7 @@ function render() {
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
   if (drawing) {
-    $('natural').textContent = `At 1× this drawing is ${drawing.sizes[type].natural.map(n => +n.toFixed(1)).join(' × ')} mm.`;
+    $('natural').textContent = `At 1× this drawing is ${row(drawing.sizes[type].natural, 'mm')} (${row(drawing.sizes[type].natural, 'in')}).`;
     $('lines-count').textContent = `Using ${usable().filter(i => drawing.on[i]).length} of ${usable().length} lines and shapes`;
     // Which colors the preview shows. A cutter follows a shape's stroke and leaves its fill out.
     const items = usable().map(i => drawing.items[drawing.pieces[i].item]), grows = growth(type, s);
@@ -147,7 +153,7 @@ function showState() {
   $('empty').hidden = !!model;
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = !current;
-  if (model) $('state').textContent = current ? `Drawing ${model.size.map(n => +n.toFixed(1)).join(' × ')} mm. The overall size includes the ${model.type === 'stamp' ? 'plate' : 'border'}.` : 'Settings have changed. Update the model to download it.';
+  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size includes the ${model.type === 'stamp' ? 'plate' : 'border'}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
 
@@ -213,7 +219,7 @@ async function make() {
     const m = await ask('make', { options: o });
     if (from !== drawing) return;
     model = { ...m, name: from.name, type: o.type, key };
-    $('dims').textContent = `${m.overall.map(n => +n.toFixed(1)).join(' × ')} mm`;
+    $('dims').replaceChildren(row(m.overall, 'mm'), Object.assign(document.createElement('span'), { textContent: row(m.overall, 'in') }));
     const notes = [...m.notes];
     if (o.type !== 'stamp' && Math.min(o.edge, o.wall) < 0.4) notes.push('The cutting edge is under 0.4 mm, the width of a common printer nozzle. It may not print.');
     if (!view) notes.push('This browser has 3D graphics turned off, so the model cannot be shown. The download still works.');
@@ -228,9 +234,18 @@ async function make() {
 // ---------- events ----------
 $('form').addEventListener('submit', e => { e.preventDefault(); make(); });
 $('form').addEventListener('input', ({ target: t }) => {
-  const id = t.dataset.id || (t.type === 'radio' ? t.name : t.id);
+  const inch = t.dataset.inch, id = inch || t.dataset.id || (t.type === 'radio' ? t.name : t.id);
   if (id !== 'type' && !(id in all[type])) return;
-  change(id, t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.type === 'number' ? (t.value === '' ? NaN : +t.value) : t.value);
+  change(id, t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.type === 'number' ? (t.value === '' ? NaN : inch ? toMm(+t.value) : +t.value) : t.value);
+});
+// Up and down in an inch box: a whole inch at a time would be far too much.
+$('form').addEventListener('keydown', e => {
+  const id = e.target.dataset.inch, turn = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (!id || !turn) return;
+  e.preventDefault();
+  const step = roundFor(id) === tenths ? 0.1 : 0.01;
+  e.target.value = +Math.max(+e.target.min, +e.target.value + turn * step).toFixed(3);
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
 });
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) open(() => f.text(), nameOf(f.name)); e.target.value = ''; });
