@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clay cutter maker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Turn an SVG drawing into a 3D-printable clay cutter, stamp or cutter stamp.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header><h1>Clay cutter maker</h1></header>
+
+<section id="drawing" aria-label="Drawing preview">
+  <svg id="flat" role="img" aria-label="Your drawing at its finished size"></svg>
+  <p class="caption" id="caption"></p>
+</section>
+
+<form id="form">
+  <div id="fields">
+    <fieldset>
+      <legend>Drawing</legend>
+      <div class="files">
+        <label class="btn main">Upload SVG<input type="file" id="file" accept=".svg,image/svg+xml"></label>
+        <select id="example" aria-label="Open an example"><option value="">Examples</option></select>
+      </div>
+      <p class="hint" id="name"></p>
+      <p class="note" id="problem" role="alert" hidden></p>
+    </fieldset>
+    <fieldset>
+      <legend>Make a</legend>
+      <div class="seg">
+        <label><input type="radio" name="type" value="cutter">Cutter</label>
+        <label><input type="radio" name="type" value="stamp">Stamp</label>
+        <label><input type="radio" name="type" value="cutterstamp">Cutter stamp</label>
+      </div>
+      <p class="hint" id="about"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Size</legend>
+      <div class="seg">
+        <label><input type="radio" name="sizing" value="size">Width and height</label>
+        <label><input type="radio" name="sizing" value="scale">Scale factor</label>
+      </div>
+      <div id="sizes"></div>
+      <div class="check"><label for="mirror">Mirror left to right</label><input type="checkbox" id="mirror"></div>
+      <p class="hint" id="mirror-hint"></p>
+    </fieldset>
+    <div id="groups"></div>
+    <button type="button" id="reset">Reset these settings</button>
+  </div>
+  <div id="bar"><button type="submit" class="btn main" id="make">Make 3D model</button></div>
+</form>
+
+<section id="model" aria-label="3D model">
+  <div id="stage"></div>
+  <p id="empty">Your 3D model will show here.</p>
+  <div id="result" hidden>
+    <div role="status"><p id="dims"></p><p id="state"></p><ul id="notes"></ul></div>
+    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button></div>
+  </div>
+</section>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
