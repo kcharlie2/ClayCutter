@@ -13,7 +13,7 @@ function help() {
   return [
     'Usage: clay-cutter drawing.svg [more.svg ...] [options]', '',
     row('-t, --type', `${TYPES.join(' | ')} (default cutter)`),
-    row('-o, --out', 'output .stl file, .3mf file for Bambu Studio and the H2D, or a folder (default: next to the SVG)'),
+    row('-o, --out', 'output .stl file, .3mf file for Bambu Studio, or a folder (default: next to the SVG)'),
     row('--x, --y', 'size in mm; give one to keep proportions, both to stretch'),
     row('--size', `longest side in mm (default ${TYPES.map(t => `${DEFAULT_SIZE[t]} for ${t}`).join(', ')})`),
     row('--scale', 'scale factor in place of a size; 1 is the size set in the SVG'),
@@ -34,8 +34,8 @@ try {
     const model = makeModel(readFileSync(file, 'utf8'), options);
     const target = toFile ? out : join(out ?? dirname(file), `${basename(file).replace(/\.svg$/i, '')}-${options.type ?? 'cutter'}.stl`);
     mkdirSync(dirname(target), { recursive: true });
-    const { nozzle, filament } = normalize(options);
-    writeFileSync(target, /\.3mf$/i.test(target) ? await toBambu(model, { nozzle, filament, name: basename(file).replace(/\.svg$/i, '') }) : toStl(model.positions));
+    const { printer, nozzle, filament } = normalize(options);
+    writeFileSync(target, /\.3mf$/i.test(target) ? await toBambu(model, { printer, nozzle, filament, name: basename(file).replace(/\.svg$/i, '') }) : toStl(model.positions));
     console.log(`${target}: ${model.overall.map(n => +n.toFixed(1)).join(' x ')} mm`);
     for (const n of model.notes) console.log(`  note: ${n}`);
   }

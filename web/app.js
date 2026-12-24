@@ -1,6 +1,6 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
-import { toBambu } from '../src/bambu.js';
+import { toBambu, PRINTERS } from '../src/bambu.js';
 import { GROUPS, NEEDS, PRINTER } from './controls.js';
 import { growth } from './guide.js';
 import { kindOf } from '../src/pieces.js';
@@ -121,6 +121,9 @@ function render() {
     f.hidden = id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
+  const name = PRINTERS[s.printer].name, print = { name, ...{ h2d: { disk: 'USB drive', where: ' (FAT32 or exFAT)' }, p1s: { disk: 'microSD card', where: ' (FAT32), not inside a folder' } }[s.printer] };
+  $('save-bambu').textContent = `Download for Bambu ${name}`;
+  for (const e of document.querySelectorAll('[data-print]')) e.textContent = print[e.dataset.print];
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
@@ -317,11 +320,11 @@ function download(bytes, mime, ending) {
 }
 $('save').addEventListener('click', () => download(toStl(model.positions), 'model/stl', '.stl'));
 $('save-bambu').addEventListener('click', async () => {
-  const { nozzle, filament } = all[type], from = model;
+  const { printer, nozzle, filament } = all[type], from = model;
   problem('');
   try {
-    const bytes = await toBambu(from, { nozzle, filament, name: from.name });
-    if (from === model) download(bytes, 'model/3mf', `-H2D-${nozzle}-nozzle.3mf`);
+    const bytes = await toBambu(from, { printer, nozzle, filament, name: from.name });
+    if (from === model) download(bytes, 'model/3mf', `-${PRINTERS[printer].name}-${nozzle}-nozzle.3mf`);
     $('usb').open = true;
   } catch (e) { problem(e.message); }
 });

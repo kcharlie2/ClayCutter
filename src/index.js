@@ -4,7 +4,7 @@ import { normalize } from './options.js';
 import { toStl } from './stl.js';
 
 export { readSvg, readArt, measure, build, checkThin, normalize, toStl };
-export { toBambu } from './bambu.js';
+export { toBambu, PRINTERS } from './bambu.js';
 export { asInk, splitPieces, kindOf, pickPieces } from './pieces.js';
 export { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, TYPES, defaultFor } from './options.js';
 

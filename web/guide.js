@@ -1,6 +1,7 @@
 // Pictures that show what each input does. They are drawn from the settings in use,
 // so they change as a slider moves. Pressing "Make 3D model" is not needed.
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
+import { PRINTERS } from '../src/bambu.js';
 import { wallProfile } from '../src/profile.js';
 import { small } from './inches.js';
 
@@ -222,6 +223,11 @@ const PICTURES = {
     return [TOP, 'Moves the cutter outward to leave a rim of plain clay around the drawing. The gap is added to it. At 0, the drawing’s own outline is the cutter.' + off,
       oval(cx, cy, rx, ry, 'solid') + oval(cx, cy, rx + far, ry + far, 'line', 'stroke-width="5"') + wide(cy, cx + rx, cx + rx + s.space * k, cy, 'Space', mm(s.space), [cx + rx + far + 26, cy, 'start'])];
   },
+  printer: s => [TOP, 'The Bambu Studio file is made for this printer, with its bed size and speeds. The model and the STL stay the same.',
+    choices([['h2d', 'H2D: 350 × 320 mm'], ['p1s', 'P1S: 256 × 256 mm']], s.printer, (id, cx, on) => {
+      const [w, h] = PRINTERS[id].bed.map(v => v * 0.32);
+      return rect(cx - w / 2, 136 - h, cx + w / 2, 136, on ? 'hot' : 'far') + oval(cx, 136 - h / 2, 10, 10, 'line', 'stroke-width="3" style="stroke:var(--bg)"');
+    })],
   nozzle(s, type) {
     // The nozzle above the finest wall, both at the same scale.
     const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(type === 'stamp' ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;

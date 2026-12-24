@@ -20,19 +20,19 @@ function unzip(bytes) {
 }
 const model = makeModel('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="none" stroke="#000"/></svg>', { x: 30 });
 
-test('Bambu Studio file: H2D, PLA, gyroid and Arachne, for every nozzle and filament', async () => {
-  for (const nozzle of OPTIONS.nozzle.choices) for (const filament of OPTIONS.filament.choices) {
-    const files = unzip(await toBambu(model, { nozzle, filament, name: 'a' })), s = JSON.parse(files['Metadata/project_settings.config']);
-    assert.equal(s.printer_settings_id, `Bambu Lab H2D ${nozzle} nozzle`);
-    assert.deepEqual(s.nozzle_diameter, [nozzle, nozzle]);
-    assert.match(s.filament_settings_id[0], filament === 'bambu' ? /^Bambu PLA Basic @BBL H2D/ : /^Generic PLA @BBL H2D/);
+test('Bambu Studio file: PLA, gyroid and Arachne, for every printer, nozzle and filament', async () => {
+  for (const printer of OPTIONS.printer.choices) for (const nozzle of OPTIONS.nozzle.choices) for (const filament of OPTIONS.filament.choices) {
+    const files = unzip(await toBambu(model, { printer, nozzle, filament, name: 'a' })), s = JSON.parse(files['Metadata/project_settings.config']);
+    assert.equal(s.printer_settings_id, `Bambu Lab ${printer.toUpperCase()} ${nozzle} nozzle`);
+    assert.deepEqual(s.nozzle_diameter, printer === 'h2d' ? [nozzle, nozzle] : [nozzle]);
+    assert.match(s.filament_settings_id[0], filament === 'bambu' ? /^Bambu PLA Basic @BBL (H2D|P1S|X1C)/ : /^Generic PLA( @|$)/);
     assert.deepEqual([s.sparse_infill_pattern, s.wall_generator, s.curr_bed_type], ['gyroid', 'arachne', 'Textured PEI Plate']);
     assert.equal(s.different_settings_to_system[0], 'sparse_infill_pattern;wall_generator'); // or Bambu Studio goes back to its own
     assert.ok(!Object.keys(files).some(f => /gcode/.test(f)), 'holds no sliced print');
   }
 });
 test('Bambu Studio file: the model is whole, on the bed and safely named', async () => {
-  const files = unzip(await toBambu(model, { nozzle: '0.4', filament: 'bambu', name: 'Tom & "<b>"\u0001é' })), mesh = files['3D/Objects/object_1.model'];
+  const files = unzip(await toBambu(model, { printer: 'h2d', nozzle: '0.4', filament: 'bambu', name: 'Tom & "<b>"\u0001é' })), mesh = files['3D/Objects/object_1.model'];
   const points = [...mesh.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"\/>/g)].map(m => m.slice(1).map(Number)), faces = [...mesh.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(m => m.slice(1).map(Number));
   assert.equal(faces.length, model.positions.length / 9);
   const edges = new Map();
@@ -42,5 +42,10 @@ test('Bambu Studio file: the model is whole, on the bed and safely named', async
   const [x, y] = files['3D/3dmodel.model'].match(/<item .*transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) 0"/).slice(1).map(Number);
   assert.ok(Math.abs(x - 175) < 0.1 && Math.abs(y - 160) < 0.1);
   assert.match(files['3D/3dmodel.model'], /Title">Tom &#38; &#34;&#60;b&#62;&#34;&#32;é</);
-  await assert.rejects(toBambu({ ...model, overall: [330, 40, 20] }, { nozzle: '0.4', filament: 'bambu', name: 'a' }), /too big/);
+  for (const [printer, over, middle] of [['h2d', 330, '175 160'], ['p1s', 260, '128 128']]) {
+    const make = overall => toBambu({ ...model, overall }, { printer, nozzle: '0.4', filament: 'bambu', name: 'a' });
+    await assert.rejects(make([over, 40, 20]), /too big/);
+    const at = unzip(await make([over - 10, 40, 20]))['3D/3dmodel.model'].match(/<item .*0 1 (\S+ \S+) 0"/)[1];
+    assert.equal(at.split(' ').map(v => Math.round(v)).join(' '), middle);
+  }
 });

@@ -1,9 +1,13 @@
-// Writes a project file (.3mf) that opens in Bambu Studio with the H2D, PLA, gyroid
-// infill and Arachne walls set. It holds the model and settings, not printer
+// Writes a project file (.3mf) that opens in Bambu Studio with the printer, PLA,
+// gyroid infill and Arachne walls set. It holds the model and settings, not printer
 // instructions: Bambu Studio makes those when it slices.
 import { zip } from './zip.js';
 
-const BED = [350, 320], ROOM = [325, 320, 320]; // where one nozzle can reach, in mm
+/** The printers a file can be made for. `room` is where one nozzle can reach, in mm. The settings are large, so they only load when needed. */
+export const PRINTERS = {
+  h2d: { name: 'H2D', bed: [350, 320], room: [325, 320, 320], settings: () => import('./bambu-h2d.js') },
+  p1s: { name: 'P1S', bed: [256, 256], room: [256, 256, 250], settings: () => import('./bambu-p1s.js') },
+};
 const HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const MODEL = `${HEAD}<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p">\n`;
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -27,19 +31,20 @@ function shared(pos) {
 
 /**
  * @param model { positions, overall } from build()
- * @param options { nozzle: '0.2' | '0.4' | '0.6' | '0.8', filament: 'bambu' | 'generic', name }
+ * @param options { printer: 'h2d' | 'p1s', nozzle: '0.2' | '0.4' | '0.6' | '0.8', filament: 'bambu' | 'generic', name }
  * @returns {Promise<Uint8Array>} the .3mf file
  */
-export async function toBambu({ positions, overall }, { nozzle, filament, name }) {
-  if (overall.some((v, i) => v > ROOM[i])) throw Error(`This is too big for the Bambu Lab H2D, which has room for ${ROOM.join(' × ')} mm.`);
-  const { BASE, CHANGES } = await import('./bambu-h2d.js'); // large, so only loaded when needed
+export async function toBambu({ positions, overall }, { printer, nozzle, filament, name }) {
+  const { name: model, bed, room, settings } = PRINTERS[printer];
+  if (overall.some((v, i) => v > room[i])) throw Error(`This is too big for the Bambu Lab ${model}, which has room for ${room.join(' × ')} mm.`);
+  const { BASE, CHANGES } = await settings();
   const changes = CHANGES[`${nozzle} ${filament}`];
   if (!changes) throw Error('There are no Bambu Studio settings for this nozzle and filament.');
   const { points, corners } = shared(positions), count = corners.length / 3, title = safe(name);
   let triangles = '';
   for (let i = 0; i < corners.length; i += 3) triangles += `<triangle v1="${corners[i]}" v2="${corners[i + 1]}" v3="${corners[i + 2]}"/>\n`;
   // The model is centred on 0, 0. Turned art can sit a little off it, so centre what was built.
-  const mid = [0, 1].map(a => { let lo = Infinity, hi = -Infinity; for (let i = a; i < positions.length; i += 3) { lo = Math.min(lo, positions[i]); hi = Math.max(hi, positions[i]); } return +(BED[a] / 2 - (lo + hi) / 2).toFixed(3); });
+  const mid = [0, 1].map(a => { let lo = Infinity, hi = -Infinity; for (let i = a; i < positions.length; i += 3) { lo = Math.min(lo, positions[i]); hi = Math.max(hi, positions[i]); } return +(bed[a] / 2 - (lo + hi) / 2).toFixed(3); });
   return zip({
     '[Content_Types].xml': `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`,
     '_rels/.rels': link('/3D/3dmodel.model'),

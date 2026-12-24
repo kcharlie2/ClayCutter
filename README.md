@@ -39,7 +39,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
-| Get a file for Bambu Studio | `-o flower.3mf --nozzle 0.4 --filament bambu\|generic` |
+| Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
@@ -54,7 +54,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Fillet | 3 mm | | 3 mm |
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
-| Nozzle size, filament | 0.4 mm, Bambu PLA Basic | same | same |
+| Printer, nozzle, filament | H2D, 0.4 mm, Bambu PLA Basic | same | same |
 
 They are all in `src/options.js`.
 
@@ -66,11 +66,11 @@ const model = makeModel(svgText, { type: 'cutter', x: 70, fillet: 3 });
 const bytes = toStl(model.positions);   // model.notes holds any warnings
 ```
 
-## Printing on a Bambu Lab H2D
+## Printing on a Bambu Lab H2D or P1S
 
-The .3mf file opens in Bambu Studio with the H2D, the nozzle, PLA, gyroid infill, Arachne walls and the Textured PEI plate set. Everything else is Bambu Lab's standard profile. It is a project, not a print: the H2D only prints sliced files from a USB drive. In Bambu Studio, press **Slice plate**, then **File > Export > Export plate sliced file**, and save it to the drive.
+The .3mf file opens in Bambu Studio with the printer, the nozzle, PLA, gyroid infill, Arachne walls and the Textured PEI plate set. Everything else is Bambu Lab's standard profile. It is a project, not a print: the H2D only prints sliced files from a USB drive, and the P1S from a FAT32 microSD card. In Bambu Studio, press **Slice plate**, then **File > Export > Export plate sliced file**, and save it to the drive or card. A sliced file only suits the printer and nozzle it was made for.
 
-`src/bambu-h2d.js` holds those settings as Bambu Studio 02.05.00 writes them. They come from [Bambu Studio](https://github.com/bambulab/BambuStudio), which is under the AGPL-3.0.
+`src/bambu-h2d.js` and `src/bambu-p1s.js` hold those settings as Bambu Studio 02.05.00 writes them. To add a printer, add its settings file and a line in `PRINTERS` in `src/bambu.js`. They come from [Bambu Studio](https://github.com/bambulab/BambuStudio), which is under the AGPL-3.0.
 
 ## How drawings are read
 
@@ -93,7 +93,7 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
-| `src/bambu.js`, `src/bambu-h2d.js`, `src/zip.js` | Mesh to a Bambu Studio project for the H2D, the settings it holds, and the zip file around it |
+| `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |
 | `bin/clay-cutter.js` | Command line tool |
 | `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
 | `web/app.js` | The page: settings, upload, making and downloading models |
