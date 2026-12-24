@@ -36,8 +36,8 @@ const pointer = (x0, y0, x1, y1) => `<line x1="${x0}" y1="${y0}" x2="${f(x1)}" y
 // ---------- side view, sliced in half ----------
 // `s` holds the settings in mm. Returns the drawing and where things ended up.
 function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9, bar = false, cut = '' } = {}) {
-  const cutter = type === 'cutter', stamp = type === 'stamp', z0 = cutter ? Math.min(s.borderHeight, s.bladeHeight - 1) : s.plateHeight;
-  const relief = stamp ? s.relief : Math.min(s.relief, s.bladeHeight - 0.5), top = cutter ? s.bladeHeight : z0 + (stamp ? relief : s.bladeHeight);
+  const cutter = type === 'cutter', stamp = type === 'stamp', z0 = cutter ? s.borderHeight : s.plateHeight;
+  const relief = stamp ? s.relief : Math.min(s.relief, s.bladeHeight - 0.5), top = z0 + (stamp ? relief : s.bladeHeight);
   const border = Math.max(s.borderWidth, s.wall), d = Math.max(9, border * 0.75 + 2); // the walls stand at -d and d
   const inner = stamp ? 9 : d - s.wall / 2 - s.gap, half = stamp ? 9 + s.plateMargin : d + border / 2; // where the raised drawing and the base end
   const k = Math.min(max, fitH / top, fitW / 2 / half), X = x => cx + x * k, Y = z => bottom - z * k;
@@ -49,7 +49,7 @@ function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9
   let out = '';
   if (!stamp) out += rect(X(-d), Y(top), X(d), Y(cutter ? 0 : z0), 'far');
   if (cutter) {
-    if (bar) out += rect(X(-d), Y(Math.min(s.barHeight, s.bladeHeight - 1)), X(d), Y(0), 'hot');
+    if (bar) out += rect(X(-d), Y(z0), X(d), Y(0), 'solid');
     for (const c of [-d, d]) out += rect(X(c - border / 2), Y(z0), X(c + border / 2), Y(0), 'solid');
   } else out += rect(X(-half), Y(z0), X(half), Y(0), cut === 'plate' ? 'hot' : 'solid');
   // The raised drawing: three lines of it, the outer two reaching as far out as it can.
@@ -107,16 +107,16 @@ const PICTURES = {
     choices([[false, 'Off: as drawn'], [true, 'On: flipped']], s.mirror, (on, cx) => leaf(cx, 82, on ? -1.35 : 1.35, 1.35))],
 
   bladeHeight(s, type) {
-    const v = side(type, s), from = type === 'cutter' ? 0 : v.z0;
-    return [NOTE, type === 'cutter' ? 'A bigger number makes the wall taller. The border stays the same.' : 'A bigger number makes the outer cutter stand taller above the plate. The stamp stays the same.',
-      v.out + tall(v.right + 22, v.Y(v.top), v.Y(from), v.X(v.d) + 8, 'Cutter height', mm(s.bladeHeight))];
+    const v = side(type, s);
+    return [NOTE, type === 'cutter' ? 'Measured from the top of the border. A bigger number makes the wall taller, and the border stays the same.' : 'Measured from the top of the plate. A bigger number makes the outer cutter taller, and the stamp stays the same.',
+      v.out + tall(v.right + 22, v.Y(v.top), v.Y(v.z0), v.X(v.d) + 8, 'Cutter height', mm(s.bladeHeight))];
   },
   wall: (s, type) => [NOTE, 'A bigger number makes the wall thicker.' + (type === 'cutter' ? ' Thin closed shapes keep the thickness they were drawn with.' : ''),
     closeUp(type, { ...s, wallTaper: 0 }, ({ X, Y, low }) => wide(Y(low) - 14, X(-s.wall / 2), X(s.wall / 2), Y(low), 'Line thickness', mm(s.wall)))],
   edge: (s, type) => [NOTE, 'The thickness of the very tip that cuts. A number below the line thickness makes a finer edge.',
     closeUp(type, s, ({ X, Y, w, top }) => wide(Y(top) - 12, X(-w(top) / 2), X(w(top) / 2), Y(top), 'Cutting edge', mm(Math.min(s.edge, s.wall))))],
   edgeHeight: (s, type) => [NOTE, 'How far below the tip the wall starts to get thinner. A bigger number makes a longer, gentler edge.',
-    closeUp(type, s, ({ X, Y, top }) => { const h = Math.min(s.edgeHeight, (top - (type === 'cutter' ? Math.min(s.borderHeight, s.bladeHeight - 1) : s.plateHeight)) * 0.6); return tall(X(s.wall / 2) + 18, Y(top), Y(top - h), X(s.wall / 2) + 3, 'Thins over', mm(h)); })],
+    closeUp(type, s, ({ X, Y, top }) => { const h = Math.min(s.edgeHeight, s.bladeHeight * 0.6); return tall(X(s.wall / 2) + 18, Y(top), Y(top - h), X(s.wall / 2) + 3, 'Thins over', mm(h)); })],
   wallTaper(given, type) {
     const [s, off] = example(given, 'wallTaper', 1.5), v = side(type, { ...s, fillet: 0 }), w = v.prof.width(v.z0), y = v.Y(v.z0) - 6;
     const straight = [-v.d, v.d].map(c => `M${f(v.X(c - s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}M${f(v.X(c + s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}`).join('');
@@ -137,8 +137,9 @@ const PICTURES = {
       v.out + wide(v.Y(0) + 14, v.X(v.d - v.border / 2), v.X(v.d + v.border / 2), v.Y(0), 'Border width', mm(s.borderWidth), [v.X(v.d + v.border / 2) + 26, v.Y(0) + 14, 'start'])];
   },
   borderHeight(s, type) {
-    const v = side(type, s);
-    return [NOTE, 'A bigger number makes the thick foot at the bottom taller. The whole cutter stays the same height.', v.out + tall(v.right + 16, v.Y(v.z0), v.Y(0), v.right + 3, 'Border height', mm(v.z0))];
+    const bar = s.handles !== 'none', v = side(type, s, { bar });
+    return [NOTE + (bar ? ', along a bar' : ''), `A bigger number makes the thick foot at the bottom taller${bar ? ', and the bars with it' : ''}. The wall on top stays the same, so the whole cutter gets taller.`,
+      v.out + tall(v.right + 16, v.Y(v.z0), v.Y(0), v.right + 3, 'Border height', mm(v.z0))];
   },
   fillet(given, type) {
     const [s, off] = example(given, 'fillet', 3), v = side(type, s), r = Math.min(s.fillet, (v.prof.levels.find((z, i, a) => i && v.prof.width(z) <= s.wall + 0.001) ?? v.top) - v.z0);
@@ -150,10 +151,6 @@ const PICTURES = {
     const b = Math.min(s.barWidth * 2.6, 60);
     return [TOP, 'A bigger number makes the bars wider and stiffer.', above(s.handles === 'none' ? 'cross' : s.handles, { cx: 130, cy: 104, rx: 92, ry: 68, bar: b, gap: Math.max(s.barSpacing, s.barWidth * 1.5) * 2.6 })
       + wide(22, 130 - b / 2, 130 + b / 2, 36, 'Bar width', mm(s.barWidth), [Math.max(130 + b / 2 + 26, 170), 22, 'start'])];
-  },
-  barHeight(s) {
-    const v = side('cutter', s, { bar: true }), h = Math.min(s.barHeight, s.bladeHeight - 1);
-    return [NOTE + ', along a bar', 'A bigger number makes the bars taller and stiffer.', v.out + tall(v.right + 16, v.Y(h), v.Y(0), v.right + 3, 'Bar height', mm(h))];
   },
   barSpacing(s) {
     const real = Math.max(s.barSpacing, s.barWidth * 1.5), k = Math.min(2.6, 80 / real), g = real * k;
@@ -200,7 +197,7 @@ const OVERVIEW = {
   cutter() {
     const v = side('cutter', plain('cutter'), { cx: 162, bottom: 148, fitH: 126, max: 7.4 }), { X, Y, d } = v;
     return ['Every line of the drawing becomes a thin wall that cuts.', v.out
-      + tall(v.right + 18, Y(v.top), Y(0), X(d) + 8, 'Cutter height') + pointer(74, 22, X(-d) - 3, Y(v.top)) + text(4, 27, 'Cutting edge')
+      + tall(v.right + 18, Y(v.top), Y(v.z0), X(d) + 8, 'Cutter height') + pointer(74, 22, X(-d) - 3, Y(v.top)) + text(4, 27, 'Cutting edge')
       + pointer(88, 66, X(-d) - 3, Y(9)) + text(4, 71, 'Thickness') + pointer(44, 100, X(-d) - 6, Y(4.2)) + text(4, 105, 'Fillet')
       + tall(v.left - 10, Y(3), Y(0), v.left - 3, 'Border', '', -1) + wide(162, X(d - 2), X(d + 2), Y(0), 'Border width', '', [X(d - 2) - 10, 172, 'end'])];
   },

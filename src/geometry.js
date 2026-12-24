@@ -224,13 +224,12 @@ export function build(src, o) {
     base = rim;
     if (o.handles !== 'none') {
       const bars = handleBars(sil, o), joined = join(union(rim, bars), o.barWidth);
-      solids.push(upright(Math.min(o.barHeight, o.bladeHeight - 1), joined));
+      solids.push(upright(o.borderHeight, joined));
       base = joined;
     }
-    const rimTop = Math.min(o.borderHeight, o.bladeHeight - 1);
-    solids.push(upright(rimTop, rim));
-    top = o.bladeHeight;
-    solids.push(wallPart(o, rimTop, top, shape));
+    solids.push(upright(o.borderHeight, rim));
+    top = o.borderHeight + o.bladeHeight;
+    solids.push(wallPart(o, o.borderHeight, top, shape));
     if (drawn) notes.push(`These lines are closed shapes, so their thickness comes from the drawing (about ${drawn.toFixed(1)} mm at this size). Line thickness does not change them.`);
     const n = pieces(base).length;
     if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
