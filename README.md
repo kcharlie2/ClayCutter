@@ -87,4 +87,4 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `web/drawing.js`, `web/model.js` | Flat preview and 3D view |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
-`src/` uses no Node-only features, so the website runs the same code. Curved fillets and tapers are built from thin steps. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.
+`src/` uses no Node-only features, so the website runs the same code. Fillets, tapers and cutting edges are sloped surfaces that run from one outline to the next, within 0.005 mm of the true curve. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.

@@ -12,8 +12,21 @@ const line = 'fill="none" stroke="#000" stroke-width="2"';
 const circle = svg(`<circle cx="50" cy="50" r="40" ${line}/>`);
 const ell = svg(`<path d="M10 10H70V30H30V90H10Z" ${line}/>`);
 
-// Cross-section area at height z.
-const slice = (m, z) => { const l = m.layers.find(l => z >= l.z0 && z < l.z1); return l.paths.reduce((s, p) => s + p.reduce((q, a, i) => { const b = p[(i + 1) % p.length]; return q + a.X * b.Y - b.X * a.Y; }, 0) / 2, 0) / 1e6; };
+// Cross-section area at height z, cut through the finished triangles.
+const slice = (m, z) => {
+  let sum = 0; const p = m.positions;
+  for (let i = 0; i < p.length; i += 9) {
+    let from, to;
+    for (let j = 0; j < 3; j++) {
+      const a = i + 3 * j, b = i + 3 * ((j + 1) % 3), t = (z - p[a + 2]) / (p[b + 2] - p[a + 2]);
+      if (p[a + 2] > z === p[b + 2] > z) continue;
+      const q = [p[a] + t * (p[b] - p[a]), p[a + 1] + t * (p[b + 1] - p[a + 1])];
+      if (p[a + 2] > z) from = q; else to = q;
+    }
+    if (from) sum += (from[0] * to[1] - from[1] * to[0]) / 2;
+  }
+  return Math.abs(sum);
+};
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
 const ring = (r, t) => 2 * Math.PI * r * t;
 const wide = ring(40, 0.05); // walls are held to 0.05 mm
@@ -37,7 +50,7 @@ test('defaults: longest side and mirroring depend on the type', () => {
 });
 test('px drawings use 96 px to the inch', () => near(makeModel(svg(`<circle r="48" ${line}/>`, ''), {}).size[0], 25.4, 0.05));
 test('mirroring flips left and right only', () => {
-  const side = o => { const l = makeModel(ell, { handles: 'none', ...o }).layers.at(-1); let left = 0; for (const p of l.paths) for (const q of p) if (q.X < 0 && q.Y < -30000) left++; return left > 0; };
+  const side = o => { const p = makeModel(ell, { handles: 'none', ...o }).positions; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 14.9 && p[i] < 0 && p[i + 1] < -30) return true; return false; };
   assert.equal(side({ mirror: false }), true); assert.equal(side({ mirror: true }), false);
 });
 test('height, line thickness and border are as asked', () => {
@@ -48,6 +61,13 @@ test('height, line thickness and border are as asked', () => {
 test('fillet curves from border to wall', () => {
   const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
   assert.ok(t(3.1) > 4 && t(4) > 1.5 && t(4) < t(3.1)); near(t(6.5), 1, 0.05);
+});
+test('fillet and taper are smooth slopes, not steps', () => {
+  const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' });
+  for (let z = 3.05; z < 6; z += 0.11) near(slice(m, z) / ring(40, 1), 1 + 6 * (1 - Math.sqrt(1 - ((6 - z) / 3) ** 2)), 0.1);
+  // Between the top of the border and the cutting edge, no surface lies flat.
+  const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 14.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
+  assert.equal(flat({}), 0); assert.equal(flat({ wallTaper: 2 }), 0);
 });
 test('taper gets thicker toward the base', () => {
   const m = makeModel(circle, { wallTaper: 2, fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
