@@ -1,10 +1,11 @@
 // The flat preview: the drawing as the tool reads it, at its finished size on a
 // millimetre grid, with drawn lines in one color and filled shapes in another. Clicking a line or shape leaves it out or brings it back.
+import { tenths } from './inches.js';
 import { inside, kindOf } from '../src/pieces.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); e.append(...kids); return e; };
-const mm = n => `${+n.toFixed(1)} mm`;
+const mm = n => `${+n.toFixed(1)} mm / ${tenths(n)} in`;
 const REACH = 9; // how near a click has to be to a line, in pixels
 
 /** @param toggle called with the number of the piece that was clicked */

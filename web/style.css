@@ -55,7 +55,7 @@ p { margin: 0; }
 #model.stale #stage { opacity: .45; }
 #empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; pointer-events: none; }
 #result { padding: 12px 18px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
-#dims { font-size: 18px; font-weight: 700; } #state, #notes { font-size: 14px; }
+#dims { font-size: 18px; font-weight: 700; } #dims span { display: block; font-size: 16px; font-weight: 500; } #state, #notes { font-size: 14px; }
 #notes { margin: 6px 0 0; padding-left: 18px; max-width: 60ch; } #notes:empty { display: none; }
 #view { background: none; color: #fff; border-color: #ffffff90; }
 #save { background: #fff; color: #12162b; border: 0; font-weight: 700; }
@@ -83,8 +83,9 @@ button:disabled { cursor: default; }
 .seg label:has(:checked) { background: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
 .seg label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -4px; }
 
-.field { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 14px; align-items: center; margin-top: 14px; }
-.field label { grid-column: 1 / -1; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) 92px 84px; column-gap: 8px; align-items: center; margin-top: 14px; }
+.field label { line-height: 1.2; } .field label:has(+ select), .field > input[type=range] { grid-column: 1 / -1; }
+.field[data-field=scale] .num { grid-column: 2 / -1; }
 .field > p, .field > .files { grid-column: 1 / -1; } .field > .files { margin-top: 8px; }
 .kinds { list-style: none; margin: 0; padding: 0; grid-column: 1 / -1; font-size: 15px; line-height: 1.35; }
 .kinds li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; align-items: baseline; } .kinds li + li { margin-top: 6px; }
@@ -94,7 +95,7 @@ button:disabled { cursor: default; }
 .field select { grid-column: 1 / -1; margin-top: 4px; width: 100%; }
 input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--cobalt); cursor: pointer; }
 .num { position: relative; }
-.num input { width: 100%; padding-right: 38px; }
+.num input { width: 100%; padding-right: 36px; } .num [data-inch] { padding-right: 26px; }
 .num i { position: absolute; right: 10px; top: 10px; font-style: normal; color: var(--soft); pointer-events: none; }
 input[type=number], select { font: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); padding: 8px 10px; }
 input[type=number] { appearance: textfield; } input::-webkit-inner-spin-button { display: none; }
