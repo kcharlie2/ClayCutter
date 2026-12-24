@@ -14,7 +14,7 @@ export const GROUPS = [
   }],
   ['Stamp', {
     relief: [15, 0.2], stampTaper: [5, 0.1], plateHeight: [15, 0.2],
-    plate: { follow: 'Follows the outline', rect: 'Rectangle (bounding box)', round: 'Round' }, plateMargin: [20, 0.5], gap: [10, 0.1], space: [20, 0.5],
+    plate: { follow: 'Follows the outline', rect: 'Rectangle (bounding box)', round: 'Round' }, plateMargin: [20, 0.5], outerBorder: { cut: 'Is the cutter', stamp: 'Is stamped, cutter just outside' }, gap: [20, 0.1],
   }],
   ['Printing', { printer: { h2d: 'Bambu Lab H2D', p1s: 'Bambu Lab P1S' }, nozzle: { 0.2: '0.2 mm', 0.4: '0.4 mm (most common)', 0.6: '0.6 mm', 0.8: '0.8 mm' }, filament: { bambu: 'Bambu PLA Basic', generic: 'Generic PLA' } }],
 ];

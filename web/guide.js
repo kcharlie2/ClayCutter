@@ -214,14 +214,14 @@ const PICTURES = {
     const v = side('stamp', s, { max: 11, bottom: 130, fitH: 100 });
     return [NOTE, 'How far the plate sticks out past the drawing. A bigger number makes a bigger plate.', v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
   },
+  outerBorder: s => [TOP, { cut: 'The outermost line of the drawing is the cutter, and what is inside it is stamped.', stamp: 'The outermost line is stamped too, so it leaves a border in the clay. The cutter goes just outside it, at the gap you set.' }[s.outerBorder],
+    choices([['cut', 'It is the cutter'], ['stamp', 'Stamped, cut outside']], s.outerBorder, (id, cx, on) => {
+      const cutter = (rx, ry) => oval(cx, 82, rx, ry, 'line', `stroke-width="4"${on ? ' style="stroke:var(--cobalt)"' : ''}`);
+      return (id === 'cut' ? cutter(56, 46) : cutter(66, 56) + oval(cx, 82, 56, 46, 'drawn', 'stroke-width="6" style="stroke:var(--soft)"')) + leaf(cx, 82, 0.75);
+    })],
   gap(s) {
     const v = side('cutterstamp', s, { bottom: 158, fitH: 116 }), y = v.Y(v.z0 + v.relief) - 8, x1 = v.X(v.d - s.wall / 2), x0 = v.X(v.inner);
-    return [NOTE, 'The space between the outer cutter and the raised drawing inside it.', v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
-  },
-  space(given) {
-    const [s, off] = example(given, 'space', 3), k = Math.min(6, 34 / (s.space + s.gap)), far = (s.space + s.gap) * k, rx = 58, ry = 38, cx = 125, cy = 92;
-    return [TOP, 'Moves the cutter outward to leave a rim of plain clay around the drawing. The gap is added to it. At 0, the drawing’s own outline is the cutter.' + off,
-      oval(cx, cy, rx, ry, 'solid') + oval(cx, cy, rx + far, ry + far, 'line', 'stroke-width="5"') + wide(cy, cx + rx, cx + rx + s.space * k, cy, 'Space', mm(s.space), [cx + rx + far + 26, cy, 'start'])];
+    return [NOTE, `The space between the outer cutter and the raised drawing inside it.${s.outerBorder === 'stamp' ? ' A bigger number moves the cutter outward and leaves more plain clay around the drawing.' : ''}`, v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
   },
   printer: s => [TOP, 'The Bambu Studio file is made for this printer, with its bed size and speeds. The model and the STL stay the same.',
     choices([['h2d', 'H2D: 350 × 320 mm'], ['p1s', 'P1S: 256 × 256 mm']], s.printer, (id, cx, on) => {

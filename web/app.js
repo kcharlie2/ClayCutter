@@ -12,6 +12,8 @@ import { createModelView } from './model.js';
 
 const $ = id => document.getElementById(id);
 const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 'default' });
+// Examples that show a setting off open with it on.
+const SHOWS = { '../examples/10-stamped-border.svg': { type: 'cutterstamp', outerBorder: 'stamp' } };
 const FIRST = '../examples/06-flower.svg';
 const STORE = 'clay-cutter-maker';
 
@@ -50,6 +52,8 @@ function restore() {
     const d = JSON.parse(localStorage.getItem(STORE));
     if (TYPES.includes(d.type)) type = d.type;
     for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t][k] === typeof all[t][k]) all[t][k] = d.all[t][k];
+    const { space } = d.all.cutterstamp; // from when this was a setting of its own
+    if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
 function remember() { try { localStorage.setItem(STORE, JSON.stringify({ type, all })); } catch { /* storage is optional */ } }
@@ -214,7 +218,11 @@ function show(read, name, at) {
   render();
 }
 const openFile = f => open(async () => (isPicture(f) ? { image: await readPicture(f) } : { text: await f.text() }), nameOf(f.name));
-const openExample = path => open(async () => ({ text: await EXAMPLES[path]() }), nameOf(path));
+const openExample = path => open(async () => {
+  const text = await EXAMPLES[path](), { type: kind = type, ...settings } = SHOWS[path] ?? {};
+  type = kind; Object.assign(all[type], settings);
+  return { text };
+}, nameOf(path));
 
 // ---------- pictures ----------
 const TRACING = ['cutoff', 'speck', 'swap', 'even'];

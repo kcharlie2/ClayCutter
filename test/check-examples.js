@@ -22,7 +22,7 @@ function inspect(stl) {
 
 export function checkExamples(type) {
   for (const [name, text] of Object.entries(examples)) test(`${name} as ${type} is one closed solid`, () => {
-    for (const extra of [{}, { wallTaper: 2, stampTaper: 1, handles: 'grid', x: 90 }]) {
+    for (const extra of [{}, { wallTaper: 2, stampTaper: 1, handles: 'grid', x: 90 }, ...(type === 'cutterstamp' ? [{ outerBorder: 'stamp' }] : [])]) {
       const m = makeModel(text, { type, ...extra }), { open, volume } = inspect(toStl(m.positions));
       assert.equal(open, 0); assert.ok(volume > 0); assert.equal(m.pieces, 1);
     }
