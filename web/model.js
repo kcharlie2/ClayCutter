@@ -1,6 +1,7 @@
 // The 3D view: drag to turn, scroll or pinch to zoom.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Returns null where WebGL is not available. */
 export function createModelView(box) {
@@ -14,7 +15,7 @@ export function createModelView(box) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-1, -0.6, 1.3);
   scene.add(sun);
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.75, flatShading: true }));
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.75 }));
   mesh.visible = false;
   scene.add(mesh);
   const orbit = new OrbitControls(camera, renderer.domElement), draw = () => renderer.render(scene, camera);
@@ -38,8 +39,9 @@ export function createModelView(box) {
     frame,
     show(positions, size, reframe) {
       mesh.geometry.dispose();
-      mesh.geometry = new THREE.BufferGeometry();
-      mesh.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      mesh.geometry = toCreasedNormals(shape, Math.PI / 6); // curves look round, corners stay sharp
       mesh.visible = true; overall = size;
       if (reframe) frame(); else draw();
     },
