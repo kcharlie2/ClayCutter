@@ -14,6 +14,11 @@
 <section id="drawing" aria-label="Drawing preview">
   <svg id="flat" role="img" aria-label="Your drawing at its finished size"></svg>
   <p class="caption" id="caption"></p>
+  <section id="guide" aria-label="What this input does">
+    <h2 id="guide-title"></h2><p id="guide-view"></p>
+    <div id="guide-art"></div>
+    <p id="guide-text"></p>
+  </section>
 </section>
 
 <form id="form">
@@ -34,7 +39,6 @@
         <label><input type="radio" name="type" value="stamp">Stamp</label>
         <label><input type="radio" name="type" value="cutterstamp">Cutter stamp</label>
       </div>
-      <p class="hint" id="about"></p>
     </fieldset>
     <fieldset>
       <legend>Size</legend>
