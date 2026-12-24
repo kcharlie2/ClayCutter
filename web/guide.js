@@ -222,6 +222,14 @@ const PICTURES = {
     return [TOP, 'Moves the cutter outward to leave a rim of plain clay around the drawing. The gap is added to it. At 0, the drawing’s own outline is the cutter.' + off,
       oval(cx, cy, rx, ry, 'solid') + oval(cx, cy, rx + far, ry + far, 'line', 'stroke-width="5"') + wide(cy, cx + rx, cx + rx + s.space * k, cy, 'Space', mm(s.space), [cx + rx + far + 26, cy, 'start'])];
   },
+  nozzle(s, type) {
+    // The nozzle above the finest wall, both at the same scale.
+    const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(type === 'stamp' ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;
+    const half = side => poly([[r, y], [r, 50], [r + 16, 30], [r + 16, 10], [78, 10], [78, 48], [r + 20, y]].map(([dx, dy]) => [cx + side * dx, dy]), 'solid');
+    return [NOTE, 'The hole in the printer’s nozzle that plastic comes out of. A wall thinner than the hole may not print, and a line appears under this input when your model has one.',
+      half(-1) + half(1) + rect(cx - r, 50, cx + r, y, 'hot') + rect(cx - w, 100, cx + w, 180, 'solid') + text(cx + w + 12, 160, type === 'stamp' ? 'A raised line' : 'Tip of the wall', 'sub')
+        + pointer(238, 70, cx + r - 3, 70) + label(242, 70, 'Nozzle size', mm(n))];
+  },
 };
 
 // ---------- one picture for each type, naming its main inputs ----------

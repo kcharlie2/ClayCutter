@@ -1,6 +1,6 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
-import { GROUPS, NEEDS } from './controls.js';
+import { GROUPS, NEEDS, PRINTER } from './controls.js';
 import { growth } from './guide.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
@@ -27,7 +27,7 @@ $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${tit
   const { label, min } = OPTIONS[id];
   if (!kind) return check(id, label);
   if (Array.isArray(kind)) return slider(id, label, 'mm', [min, ...kind]);
-  return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>`;
+  return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>${id === 'nozzle' ? '<p class="hint" id="thin" role="status"></p>' : ''}</div>`;
 }).join('')}</fieldset>`).join('');
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
 
@@ -75,6 +75,8 @@ function options() {
   return o;
 }
 const keyOf = o => JSON.stringify([drawing.name, drawing.at, drawing.on.map(Number).join(''), o]);
+// The printer's settings leave the model as it is, so changing one does not make it outdated.
+const modelKey = o => keyOf({ ...o, ...Object.fromEntries(PRINTER.map(id => [id, 0])) });
 
 function change(id, value) {
   const s = all[type], n = drawing?.sizes[type].natural;
@@ -85,7 +87,7 @@ function change(id, value) {
       else if (!s.lock && s.scale > 0) Object.assign(s, { lock: true });
       if (value === 'size') Object.assign(s, { x: n[0] * s.scale, y: n[1] * s.scale });
     }
-    s[id] = value;
+    for (const t of PRINTER.includes(id) ? TYPES : [type]) all[t][id] = value;
     if (id === 'x' || id === 'y') s.axis = id;
     if (drawing && s.lock && ['x', 'y', 'lock'].includes(id)) { // the other side follows
       const k = s[s.axis] / n[s.axis === 'x' ? 0 : 1];
@@ -136,6 +138,19 @@ function render() {
   }
   popup.refresh();
   showState();
+  checkWalls();
+}
+// Looks for walls that are too thin for the nozzle, a moment after the last change.
+let thin = '', checked = null, checking = 0;
+function checkWalls() {
+  let o = null, key = null;
+  if (drawing) try { key = keyOf(o = options()); } catch { /* reported when making the model */ }
+  if (key === checked) return;
+  checked = key;
+  clearTimeout(checking);
+  const say = text => { if (key !== checked) return; thin = text; $('thin').textContent = text; showState(); };
+  if (!o) return say('');
+  checking = setTimeout(() => ask('check', { options: o }).then(say, () => say('')), 150);
 }
 function drawFlat() {
   if (!drawing) return;
@@ -147,7 +162,7 @@ function drawFlat() {
 }
 function showState() {
   let key = null;
-  if (drawing) try { key = keyOf(options()); } catch { /* reported when making the model */ }
+  if (drawing) try { key = modelKey(options()); } catch { /* reported when making the model */ }
   const current = model && model.key === key;
   $('make').disabled = busy || !drawing;
   $('make').textContent = busy ? 'Making the model…' : model && !current ? 'Update 3D model' : 'Make 3D model';
@@ -156,6 +171,7 @@ function showState() {
   $('empty').hidden = !!model;
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = !current;
+  if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
   if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size includes the ${model.type === 'stamp' ? 'plate' : 'border'}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
@@ -248,17 +264,15 @@ async function make() {
   await from.ready; // sizes may still be on their way
   if (busy || from !== drawing) return;
   try { o = options(); } catch (e) { return problem(e.message); }
-  const key = keyOf(o);
+  const key = modelKey(o);
   busy = true; problem(''); showState();
   try {
     const m = await ask('make', { options: o });
     if (from !== drawing) return;
-    model = { ...m, name: from.name, type: o.type, key };
     $('dims').replaceChildren(row(m.overall, 'mm'), Object.assign(document.createElement('span'), { textContent: row(m.overall, 'in') }));
     const notes = [...m.notes];
-    if (o.type !== 'stamp' && Math.min(o.edge, o.wall) < 0.4) notes.push('The cutting edge is under 0.4 mm, the width of a common printer nozzle. It may not print.');
     if (!view) notes.push('This browser has 3D graphics turned off, so the model cannot be shown. The download still works.');
-    $('notes').replaceChildren(...notes.map(n => Object.assign(document.createElement('li'), { textContent: n })));
+    model = { ...m, notes, name: from.name, type: o.type, key };
     const shape = [from.at, o.type, ...m.overall.map(Math.round)].join();
     view?.show(m.positions, m.overall, shape !== framed); // keep the angle while only details change
     framed = shape;
@@ -286,7 +300,7 @@ $('form').addEventListener('keydown', e => {
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
 $('example').addEventListener('change', e => { const p = e.target.value; if (p) openExample(p); e.target.value = ''; });
-$('reset').addEventListener('click', () => { all[type] = fresh(type); if (drawing) fitSize(type); remember(); render(); });
+$('reset').addEventListener('click', () => { all[type] = fresh(type); for (const t of TYPES) for (const id of PRINTER) all[t][id] = all[type][id]; if (drawing) fitSize(type); remember(); render(); });
 $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });

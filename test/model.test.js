@@ -107,9 +107,21 @@ test('reads classes, transforms, use, white knock-outs and hidden parts', () => 
   const m = makeModel(svg('<rect width="100" height="100"/><circle cx="50" cy="50" r="20" fill="white"/>'), { type: 'stamp' });
   near(slice(m, 5), 1e4 - Math.PI * 400, 5);
 });
-test('warns when stamp detail is too fine, and only then', () => {
-  const stamp = x => makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="37" ${line}/><path d="M50 20L70 60H30Z"/>`), { type: 'stamp', x }).notes.join();
-  assert.equal(stamp(82), ''); assert.match(stamp(25), /lines are under/); assert.match(stamp(25), /gaps are under/);
+test('says when something is thinner than the nozzle, and only then', () => {
+  const notes = (art, o) => makeModel(svg(art), o).notes.join(' ');
+  const rings = `<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="37" ${line}/><path d="M50 20L70 60H30Z"/>`;
+  const stamp = (x, nozzle) => notes(rings, { type: 'stamp', x, nozzle });
+  assert.equal(stamp(40, '0.4'), ''); assert.equal(stamp(82, '0.8'), '');
+  assert.match(stamp(40, '0.8'), /^Some gaps/); assert.match(stamp(30, '0.8'), /raised lines .*gaps .* under 0.8 mm/); assert.match(stamp(7, '0.2'), /raised lines .* under 0.2 mm/);
+  const star = '<path d="M50 5L61 39H97L68 60L79 95L50 74L21 95L32 60L3 39H39Z" fill="none" stroke="#000"/>';
+  for (const type of ['cutter', 'cutterstamp']) for (const art of [star, rings]) {
+    const cutter = (edge, nozzle) => notes(art, { type, edge, nozzle, y: 60 });
+    assert.doesNotMatch(cutter(0.4, '0.4') + cutter(0.8, '0.8'), /nozzle/);
+    assert.match(cutter(0.3, '0.4'), /cutting edge.* under 0.4 mm/); assert.match(cutter(0.4, 0.6), /cutting edge.* under 0.6 mm/);
+  }
+  // A thin closed shape keeps its drawn thickness, so scaling it down makes it too thin.
+  const drawn = x => notes('<path fill-rule="evenodd" d="M0 0H100V100H0Z M1 1H99V99H1Z"/>', { x, edge: 1 });
+  assert.doesNotMatch(drawn(60), /nozzle/); assert.match(drawn(30), /under 0.4 mm/);
 });
 test('bad input is explained', () => {
   assert.throws(() => makeModel('nope', {}), /not a readable SVG/);

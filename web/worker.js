@@ -1,6 +1,6 @@
 // Reads drawings and builds models off the main thread, so the page stays responsive.
 import { trace } from '../src/trace.js';
-import { readSvg, readArt, measure, build, normalize, asInk, splitPieces, pickPieces, TYPES } from '../src/index.js';
+import { readSvg, readArt, measure, build, checkThin, normalize, asInk, splitPieces, pickPieces, TYPES } from '../src/index.js';
 
 let drawing = null, picture = null;
 const sizesOf = (art, unit) => Object.fromEntries(TYPES.map(t => { const { bounds, natural } = measure(art, t, unit); return [t, { bounds, natural }]; }));
@@ -23,6 +23,10 @@ const jobs = {
     const art = readArt(items), sizes = sizesOf(art, drawing.unit);
     drawing.art = art;
     return [sizes];
+  },
+  // Says what is too thin for the nozzle, or ''.
+  check({ options }) {
+    return [drawing.art ? checkThin(drawing.art, { ...normalize(options), unit: drawing.unit }) : ''];
   },
   make({ options }) {
     if (!drawing.art) throw Error('Nothing in the drawing is switched on. Click a line in the preview to use it.');

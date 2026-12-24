@@ -157,14 +157,17 @@ function stampPart(o, z0, relief, art) {
   return sloped(levels, z => (z >= top ? art : offset(art, o.stampTaper / 2 * (top - z) / relief)));
 }
 
-// Stamp detail shrinks with the drawing, so say when it gets too fine to print.
-const FINE = 0.8;
-function thinSpots(art) {
-  const lost = (a, b) => areaOf(both(a, cut(a, offset(b, 0.1)))) > 0.5 * U * U;
-  const open = offset(offset(art, -FINE / 2), FINE / 2), shut = offset(offset(art, FINE / 2), -FINE / 2), notes = [];
-  if (lost(art, open)) notes.push(`Some raised lines are under ${FINE} mm wide at this size and may not print well. Try a larger size.`);
-  if (areaOf(cut(shut, offset(art, 0.1))) > 0.5 * U * U) notes.push(`Some gaps are under ${FINE} mm wide at this size and may fill in. Try a larger size.`);
-  return notes;
+// Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
+// `edge` is the tip of the cutting wall and `art` the raised drawing.
+function tooThin(edge, art, nozzle) {
+  const r = 0.475 * nozzle; // just under half, so a wall exactly as wide as the nozzle passes
+  const enough = ps => ps.length > 0 && areaOf(ps) > 0.5 * U * U;
+  const narrow = ps => enough(cut(ps, offset(offset(offset(ps, -r), r), 0.1)));
+  const shut = art.length ? offset(offset(art, r), -r) : [];
+  const parts = [narrow(edge) && 'parts of the cutting edge', narrow(art) && 'some raised lines', enough(cut(shut, offset(art, 0.1))) && 'some gaps in the stamp'].filter(Boolean);
+  if (!parts.length) return '';
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return `${list[0].toUpperCase()}${list.slice(1)} are under ${nozzle} mm wide, so they may not print well with this nozzle.`;
 }
 
 /** The part of a drawing that a size refers to: the cut lines for a cutter, the inked artwork otherwise. */
@@ -179,8 +182,8 @@ export function measure(src, type, unit) {
   };
 }
 
-/** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
-export function build(src, o) {
+// Works out the parts of the solid, before they are meshed.
+function plan(src, o) {
   const cutter = o.type === 'cutter', notes = [];
   const { ref, natural: nat } = measure(src, o.type, o.unit);
   let sx, sy;
@@ -199,7 +202,8 @@ export function build(src, o) {
   const place = ps => union(fx * fy < 0 ? ps.map(p => move(p).reverse()) : ps.map(move), []);
 
   // The solid is everything these parts cover. Each starts at z = 0.
-  const solids = []; let base, top, drawn = 0;
+  // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
+  const solids = []; let base, top, edge, raised, drawn = 0;
   if (cutter) {
     const lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
     const thin = [];
@@ -228,13 +232,12 @@ export function build(src, o) {
     }
     solids.push(upright(o.borderHeight, rim));
     top = o.borderHeight + o.bladeHeight;
-    solids.push(wallPart(o, o.borderHeight, top, shape));
+    solids.push(edge = wallPart(o, o.borderHeight, top, shape));
     if (drawn) notes.push(`These lines are closed shapes, so their thickness comes from the drawing (about ${drawn.toFixed(1)} mm at this size). Line thickness does not change them.`);
     const n = pieces(base).length;
     if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
   } else {
     let art = place(src.art);
-    notes.push(...thinSpots(art));
     if (o.type === 'stamp') {
       const b = box(art), m = o.plateMargin * U;
       if (o.plate === 'rect') base = [[[b.x0 - m, b.y0 - m], [b.x1 + m, b.y0 - m], [b.x1 + m, b.y1 + m], [b.x0 - m, b.y1 + m]].map(([X, Y]) => ({ X, Y }))];
@@ -244,7 +247,7 @@ export function build(src, o) {
         base = [Array.from({ length: 180 }, (_, i) => ({ X: Math.round(x + (r + m) * Math.cos(i * Math.PI / 90)), Y: Math.round(y + (r + m) * Math.sin(i * Math.PI / 90)) }))];
       } else base = join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6);
       top = o.plateHeight + o.relief;
-      solids.push(upright(o.plateHeight, base), stampPart(o, o.plateHeight, o.relief, art));
+      solids.push(upright(o.plateHeight, base), raised = stampPart(o, o.plateHeight, o.relief, art));
     } else {
       const space = o.space, gap = o.wall / 2 + o.gap;
       let line = [], keep = [];
@@ -262,11 +265,21 @@ export function build(src, o) {
       top = o.plateHeight + o.bladeHeight;
       const relief = Math.min(o.relief, o.bladeHeight - 0.5);
       solids.push(upright(o.plateHeight, base));
-      if (areaOf(art) > 0.2 * U * U) solids.push(stampPart(o, o.plateHeight, relief, art));
+      if (areaOf(art) > 0.2 * U * U) solids.push(raised = stampPart(o, o.plateHeight, relief, art));
       else if (areaOf(whole) > 0) notes.push('Only an outline was found, so there is nothing inside it to stamp.');
-      solids.push(wallPart(o, o.plateHeight, top, ring));
+      solids.push(edge = wallPart(o, o.plateHeight, top, ring));
     }
   }
+  const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle);
+  return { solids, drawn, notes, size, nat, thin };
+}
+
+/** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
+export const checkThin = (src, o) => plan(src, o).thin();
+
+/** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
+export function build(src, o) {
+  const { solids, drawn, notes, size, nat } = plan(src, o);
 
   for (const r of [0.02, 0.035, 0.05, 0.08]) {
     const sections = slice(solids, r);
