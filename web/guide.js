@@ -98,23 +98,40 @@ const NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
-/** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
-export function growth(type, { fillMode }) {
-  if (type !== 'cutter') return { line: 'get thicker as you scale up', shape: 'get thicker as you scale up' };
-  return { line: 'keep the line thickness you set', shape: { auto: 'thin ones thicken as you scale up', drawn: 'get thicker as you scale up', trace: 'cut around the edge at the line thickness you set' }[fillMode] };
+// How a cutter treats filled shapes. Cutting only the outer outline follows its edge, whatever the shape.
+const shapeMode = s => (s.outlineOnly ? 'trace' : s.fillMode);
+/** What sets the thickness of drawn lines and of filled shapes. `both` is set where they are treated alike. */
+export function thickness(type, s) {
+  if (type === 'stamp') return { both: 'A stamp treats both alike: they are raised as drawn, so they get thicker as you scale up.' };
+  if (type === 'cutterstamp') return { both: 'Inside the cutter both are raised as drawn, so they get thicker as you scale up. The outer cutter stays at the line thickness you set.' };
+  return {
+    line: 'always cut at the line thickness you set.',
+    shape: {
+      auto: 'a thin one ignores the line thickness and gets thicker as you scale up. A solid one is cut around its edge at the line thickness.',
+      drawn: 'ignore the line thickness and get thicker as you scale up.',
+      trace: 'cut around the edge at the line thickness you set.',
+    }[shapeMode(s)],
+  };
 }
 
 const PICTURES = {
+  // The same drawing at 1x and 2x, for each kind of line or shape.
   kinds(s, type) {
-    const cutter = type === 'cutter', trace = cutter && s.fillMode === 'trace';
-    const pair = (x, cls, name, grows) => oval(x + 24, 78, 18, 14, cls, 'stroke-width="5"') + arrow(x + 52, 78, x + 72, 78, end) + oval(x + 122, 78, 36, 28, cls, `stroke-width="${grows ? 10 : 5}"`)
-      + text(x + 84, 142, name, 'name', 'middle') + text(x + 84, 160, grows ? 'Twice as thick at 2×' : 'Same thickness at 2×', 'sub', 'middle');
-    const edges = x => [[24, 18, 14, 2.5], [122, 36, 28, 5]].map(([dx, rx, ry, h]) => oval(x + dx, 78, rx + h, ry + h, 'filled', 'stroke-width="3"') + oval(x + dx, 78, rx - h, ry - h, 'filled', 'stroke-width="3"')).join('') + arrow(x + 53, 78, x + 72, 78, end)
-      + text(x + 84, 142, 'Filled shape', 'name', 'middle') + text(x + 84, 160, 'Its edges are cut', 'sub', 'middle');
-    return [TOP, !cutter ? `Drawn lines and filled shapes both get thicker as you scale up.${type === 'cutterstamp' ? ' The outer cutter keeps the line thickness you set.' : ''}`
-      : trace ? 'Everything is cut at the line thickness you set. A filled shape is cut around its edge, even a thin one.'
-        : `A drawn line (a stroke) keeps the line thickness you set. ${s.fillMode === 'drawn' ? 'A filled shape (a closed path)' : 'A thin filled shape (a closed path)'} is the wall itself, so it gets thicker with the drawing.${s.fillMode === 'auto' ? ' A solid one is cut around its edge.' : ''}`,
-    pair(6, 'drawn', 'Drawn line', !cutter) + (trace ? edges(186) : pair(186, 'filled', 'Filled shape', true))];
+    const mode = type === 'cutter' ? shapeMode(s) : 'art', grown = 'Twice as thick', same = 'Same thickness';
+    const ring = (cx, k, cls, w) => oval(cx, 84, 12 * k, 9.5 * k, cls, `stroke-width="${w}"`), inside = (cx, k, o) => oval(cx, 84, 12 * k, 9.5 * k, 'tint', `style="fill-opacity:${o}"`);
+    const line = grows => (cx, k) => ring(cx, k, 'drawn', grows ? 4 * k : 4), thin = (cx, k) => ring(cx, k, 'filled', 4 * k);
+    const thinEdges = (cx, k) => oval(cx, 84, 12 * k + 3 * k, 9.5 * k + 3 * k, 'filled', 'stroke-width="2.5"') + oval(cx, 84, 12 * k - 3 * k, 9.5 * k - 3 * k, 'filled', 'stroke-width="2.5"');
+    const edge = (cx, k) => inside(cx, k, 0.18) + ring(cx, k, 'filled', 4), solid = (cx, k) => inside(cx, k, 1);
+    const [sentence, list] = {
+      art: [thickness(type, s).both, [['Drawn line', grown, line(true)], ['Filled shape', grown, thin]]],
+      auto: ['Scaled to twice the size. A thin filled shape is the wall itself, so the line thickness does nothing to it. The other two are cut at the line thickness you set.', [['Drawn line', same, line()], ['Thin shape', grown, thin], ['Solid shape', same, edge]]],
+      drawn: ['Scaled to twice the size. A filled shape is the wall itself, so the line thickness does nothing to it.', [['Drawn line', same, line()], ['Thin shape', grown, thin], ['Solid shape', 'Stays solid', solid]]],
+      trace: ['Scaled to twice the size. Everything is cut at the line thickness you set, and filled shapes are cut around their edge.', [['Drawn line', same, line()], ['Thin shape', same, s.outlineOnly ? edge : thinEdges], ['Solid shape', same, edge]]],
+    }[mode];
+    return [TOP, sentence, list.map(([name, sub, draw], i) => {
+      const cx = W / list.length * (i + 0.5);
+      return draw(cx - 36, 1) + arrow(cx - 17, 84, cx - 2, 84, end) + draw(cx + 28, 2) + text(cx - 36, 40, '1×', 'sub', 'middle') + text(cx + 28, 40, '2×', 'sub', 'middle') + text(cx, 142, name, 'name', 'middle') + text(cx, 160, sub, 'sub', 'middle');
+    }).join('')];
   },
   lines: () => [TOP, 'Only the lines in use go into the 3D model. Lines you leave out show dashed, and clicking one again brings it back. The others keep their size.',
     oval(130, 92, 100, 68, 'line', 'stroke-width="6"') + oval(95, 92, 22, 32, 'line', 'stroke-width="6"') + oval(165, 92, 22, 32, 'dash')

@@ -44,7 +44,7 @@ p { margin: 0; }
 #guide-art .ext { stroke: var(--cobalt); stroke-dasharray: 3 3; } #guide-art .ring { stroke: var(--cobalt); stroke-width: 2; }
 #guide-art .arrow { stroke: var(--cobalt); stroke-width: 2; } #guide-art .lead { stroke: var(--soft); }
 #guide-art .fat { stroke: var(--cobalt); stroke-width: 18; stroke-linejoin: round; } #guide-art .far.fat { stroke: var(--soft); }
-#guide-art .drawn, #guide-art .filled { fill: none; stroke: var(--ink); } #guide-art .filled { stroke: var(--shape); }
+#guide-art .drawn, #guide-art .filled { fill: none; stroke: var(--ink); } #guide-art .filled { stroke: var(--shape); } #guide-art .tint { fill: var(--shape); }
 #guide-art .pick { fill: var(--note); }
 #guide-art text { font-size: 14px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 #guide-art .name { fill: var(--ink); font-weight: 700; } #guide-art .value, #guide-art .sub { fill: var(--soft); } #guide-art .pick ~ text { stroke: none; }

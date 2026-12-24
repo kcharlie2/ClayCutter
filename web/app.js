@@ -1,7 +1,7 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
 import { GROUPS, NEEDS } from './controls.js';
-import { growth } from './guide.js';
+import { thickness } from './guide.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
 import { createPopup } from './popup.js';
@@ -123,12 +123,13 @@ function render() {
     $('natural').textContent = `At 1× this drawing is ${row(drawing.sizes[type].natural, 'mm')} (${row(drawing.sizes[type].natural, 'in')}).`;
     $('lines-count').textContent = `Using ${usable().filter(i => drawing.on[i]).length} of ${usable().length} lines and shapes`;
     // Which colors the preview shows. A cutter follows a shape's stroke and leaves its fill out.
-    const items = usable().map(i => drawing.items[drawing.pieces[i].item]), grows = growth(type, s);
+    const items = usable().map(i => drawing.items[drawing.pieces[i].item]), notes = thickness(type, s);
     const shown = { line: items.some(i => i.stroke === 'ink'), shape: items.some(i => i.fill === 'ink' && (type !== 'cutter' || i.stroke !== 'ink')) };
     for (const [kind, name] of [['line', 'Drawn lines'], ['shape', 'Filled shapes']]) {
       const [b, note] = $(`kind-${kind}`).querySelectorAll('b, span span');
-      $(`kind-${kind}`).hidden = !shown[kind]; b.textContent = `${name}:`; note.textContent = grows[kind];
+      $(`kind-${kind}`).hidden = !shown[kind]; b.textContent = notes.both ? name : `${name}:`; note.textContent = notes[kind] ?? '';
     }
+    $('kind-both').hidden = !notes.both; $('kind-both').textContent = notes.both ?? '';
     drawFlat();
   }
   popup.refresh();
