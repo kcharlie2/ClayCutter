@@ -1,7 +1,7 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
 import { GROUPS, NEEDS } from './controls.js';
-import { guide, hasPicture } from './guide.js';
+import { createPopup } from './popup.js';
 import { setItems, drawPreview } from './drawing.js';
 import { createModelView } from './model.js';
 
@@ -91,6 +91,7 @@ function change(id, value) {
 }
 
 // ---------- page ----------
+const popup = createPopup($('form'), () => ({ type, settings: all[type] }));
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
@@ -114,7 +115,7 @@ function render() {
     $('natural').textContent = `At 1× this drawing is ${drawing.sizes[type].natural.map(n => +n.toFixed(1)).join(' × ')} mm.`;
     drawFlat();
   }
-  showGuide();
+  popup.refresh();
   showState();
 }
 function drawFlat() {
@@ -124,18 +125,6 @@ function drawFlat() {
   const step = drawPreview($('flat'), { bounds: drawing.sizes[type].bounds, size, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
   if (step) $('caption').textContent = `Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
 }
-// The picture follows the input being used or pointed at, and otherwise shows the whole type.
-let held = '', pointed = '';
-function showGuide() {
-  const usable = id => hasPicture(id) && (!OPTIONS[id] || OPTIONS[id].types.includes(type));
-  const id = [pointed, held].find(usable) ?? '', g = guide(id, type, all[type]);
-  $('guide-title').textContent = g.title;
-  $('guide-view').textContent = g.view;
-  $('guide-art').innerHTML = g.svg; // drawn from numbers and fixed words only
-  $('guide-text').textContent = g.sentence + (id ? '' : ' Point at or touch any input to see what it changes.');
-}
-const wideScreen = matchMedia('(min-width: 1151px)');
-const placeGuide = () => (wideScreen.matches ? $('drawing').append($('guide')) : $('form').prepend($('guide')));
 function showState() {
   let key = null;
   if (drawing) try { key = keyOf(options()); } catch { /* reported when making the model */ }
@@ -205,17 +194,8 @@ $('form').addEventListener('submit', e => { e.preventDefault(); make(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const id = t.dataset.id || (t.type === 'radio' ? t.name : t.id);
   if (id !== 'type' && !(id in all[type])) return;
-  held = id === 'type' ? '' : id; pointed = '';
   change(id, t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.type === 'number' ? (t.value === '' ? NaN : +t.value) : t.value);
 });
-const inputOf = t => { const f = t.closest?.('[data-field], .check'); return f ? f.dataset.field ?? f.querySelector('input').id : ''; };
-$('form').addEventListener('focusin', e => { const id = inputOf(e.target); if (id) { held = id; showGuide(); } });
-$('form').addEventListener('pointerover', e => { // a mouse only has to point
-  if (e.pointerType !== 'mouse' || e.buttons) return;
-  const id = inputOf(e.target); if (id !== pointed) { pointed = id; showGuide(); }
-});
-$('form').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !e.buttons && pointed) { pointed = ''; showGuide(); } });
-wideScreen.addEventListener('change', placeGuide);
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) open(() => f.text(), nameOf(f.name)); e.target.value = ''; });
 $('example').addEventListener('change', e => { const p = e.target.value; if (p) open(EXAMPLES[p], nameOf(p)); e.target.value = ''; });
@@ -238,5 +218,5 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) open(() => f.text(), nameOf(f.name)); });
 new ResizeObserver(drawFlat).observe($('flat'));
 
-placeGuide(); restore(); render();
+restore(); render();
 open(EXAMPLES[FIRST], nameOf(FIRST));
