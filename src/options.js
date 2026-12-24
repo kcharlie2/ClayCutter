@@ -10,17 +10,16 @@ export const DEFAULT_MIRROR = { [C]: false, [S]: true, [B]: true };
 
 // id: what it does, the types it applies to, default, and the smallest value or the choices.
 export const OPTIONS = {
-  bladeHeight: { label: 'Cutter height', types: [C, B], value: 15, min: 3, note: 'whole cutter; for a cutter stamp, measured from the plate (default 8)' },
+  bladeHeight: { label: 'Cutter height', types: [C, B], value: 15, min: 3, note: 'measured from the top of the border, or of the plate for a cutter stamp (default 8)' },
   wall: { label: 'Line thickness', types: [C, B], value: 0.8, min: 0.3, note: 'closed thin shapes keep their drawn thickness' },
   edge: { label: 'Cutting edge thickness', types: [C, B], value: 0.8, min: 0.2, note: 'set it below the line thickness for a finer edge' },
   edgeHeight: { label: 'Edge thins over the last', types: [C, B], value: 3, min: 0 },
   wallTaper: { label: 'Taper: extra wall thickness at the base', types: [C, B], value: 0, min: 0 },
   borderWidth: { label: 'Border width', types: [C, B], value: 4, min: 0, note: 'the thicker line at the bottom' },
-  borderHeight: { label: 'Border height', types: [C], value: 3, min: 0.4 },
+  borderHeight: { label: 'Border height', types: [C], value: 3, min: 0.4, note: 'the bars across the base are as tall' },
   fillet: { label: 'Fillet into the border', types: [C, B], value: 3, min: 0, note: 'curved blend from wall to border' },
   handles: { label: 'Bars across the base', types: [C], value: 'cross', choices: ['none', 'bar', 'cross', 'grid'] },
   barWidth: { label: 'Bar width', types: [C], value: 6, min: 1 },
-  barHeight: { label: 'Bar height', types: [C], value: 3, min: 0.4 },
   barSpacing: { label: 'Grid spacing', types: [C], value: 25, min: 5 },
   fillMode: { label: 'Closed shapes', types: [C], value: 'auto', choices: ['auto', 'trace', 'drawn'], note: 'trace cuts around the edge; drawn uses the shape as the wall' },
   outlineOnly: { label: 'Outermost outline only', types: [C], value: false },

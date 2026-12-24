@@ -44,19 +44,27 @@ test('defaults: longest side and mirroring depend on the type', () => {
   assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(max), [60, 40, 60]);
   assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(type => normalize({ type }).mirror), [false, true, true]);
   const m = make(circle, { handles: 'none' });
-  assert.equal(m.overall[2], 15); near(slice(m, 1), ring(30, 4), wide); near(slice(m, 14), ring(30, 0.8), wide);
+  assert.equal(m.overall[2], 18); near(slice(m, 1), ring(30, 4), wide); near(slice(m, 14), ring(30, 0.8), wide);
   assert.equal(make(circle, { type: 'stamp' }).overall[2], 7);
   assert.deepEqual(make(ell, { size: 40 }).size.map(n => +n.toFixed(2)), [30, 40]);
 });
 test('px drawings use 96 px to the inch', () => near(makeModel(svg(`<circle r="48" ${line}/>`, ''), {}).size[0], 25.4, 0.05));
 test('mirroring flips left and right only', () => {
-  const side = o => { const p = makeModel(ell, { handles: 'none', ...o }).positions; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 14.9 && p[i] < 0 && p[i + 1] < -30) return true; return false; };
+  const side = o => { const p = makeModel(ell, { handles: 'none', ...o }).positions; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 17.9 && p[i] < 0 && p[i + 1] < -30) return true; return false; };
   assert.equal(side({ mirror: false }), true); assert.equal(side({ mirror: true }), false);
 });
 test('height, line thickness and border are as asked', () => {
   const m = makeModel(circle, { bladeHeight: 20, wall: 1.4, edge: 1.4, borderWidth: 6, borderHeight: 4, fillet: 0, handles: 'none' });
-  assert.equal(m.overall[2], 20);
-  near(slice(m, 1), ring(40, 6), wide); near(slice(m, 5), ring(40, 1.4), wide); near(slice(m, 19), ring(40, 1.4), wide);
+  assert.equal(m.overall[2], 24);
+  near(slice(m, 1), ring(40, 6), wide); near(slice(m, 5), ring(40, 1.4), wide); near(slice(m, 23), ring(40, 1.4), wide);
+});
+test('cutter height is measured from the top of the border, and bars are as tall as the border', () => {
+  for (const borderHeight of [2, 5]) {
+    const m = makeModel(circle, { bladeHeight: 10, borderHeight, fillet: 0, handles: 'cross' }), open = makeModel(circle, { bladeHeight: 10, borderHeight, fillet: 0, handles: 'none' });
+    assert.equal(m.overall[2], borderHeight + 10);
+    assert.ok(slice(m, borderHeight - 0.05) > slice(open, borderHeight - 0.05) + 300); // the bars
+    near(slice(m, borderHeight + 0.05), slice(open, borderHeight + 0.05), 1);
+  }
 });
 test('fillet curves from border to wall', () => {
   const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
@@ -66,12 +74,12 @@ test('fillet and taper are smooth slopes, not steps', () => {
   const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' });
   for (let z = 3.05; z < 6; z += 0.11) near(slice(m, z) / ring(40, 1), 1 + 6 * (1 - Math.sqrt(1 - ((6 - z) / 3) ** 2)), 0.1);
   // Between the top of the border and the cutting edge, no surface lies flat.
-  const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 14.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
+  const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 17.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
   assert.equal(flat({}), 0); assert.equal(flat({ wallTaper: 2 }), 0);
 });
 test('taper gets thicker toward the base', () => {
   const m = makeModel(circle, { wallTaper: 2, fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
-  near(t(3.1), 3, 0.15); near(t(11.9), 1, 0.15); near(t(7.5), 2, 0.15);
+  near(t(3.1), 3, 0.15); near(t(14.9), 1, 0.15); near(t(9), 2, 0.15);
   const s = makeModel(circle, { type: 'stamp', stampTaper: 1.5 });
   near(slice(s, 3.01) / ring(40, 1), 3.5, 0.15); near(slice(s, 5.99) / ring(40, 1), 2, 0.05);
 });

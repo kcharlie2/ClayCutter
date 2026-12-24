@@ -33,12 +33,12 @@ node bin/clay-cutter.js --help      # every setting and its default
 | --- | --- |
 | Set the size | `--x 70` or `--y 50` keeps proportions; both together stretch; `--size 60` sets the longest side; `--scale 1.5` multiplies the SVG's own size |
 | Flip left to right, or not | `--mirror`, `--no-mirror` |
-| Change the depth | `--blade-height`, `--relief` (stamp), `--plate-height` |
+| Change the depth | `--blade-height` (from the top of the border or plate), `--relief` (stamp), `--plate-height` |
 | Change the line thickness | `--wall 1.2`, and `--edge 0.5` for the cutting edge |
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
-| Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`, `--bar-height` |
+| Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
 
@@ -46,7 +46,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | --- | --- | --- | --- |
 | Longest side | 60 mm | 40 mm | 60 mm |
 | Mirrored | no | yes | yes |
-| Cutter height | 15 mm | | 8 mm above the plate |
+| Cutter height | 15 mm above the border | | 8 mm above the plate |
 | Line thickness and cutting edge | 0.8 mm | | 0.8 mm |
 | Border | 4 mm wide, 3 mm tall | | 4 mm wide |
 | Fillet | 3 mm | | 3 mm |

@@ -10,7 +10,7 @@ export const GROUPS = [
   ['Border at the base', { borderWidth: [15, 0.5], borderHeight: [15, 0.2], fillet: [12, 0.5] }],
   ['Handles', {
     handles: { none: 'None', bar: 'One bar', cross: 'Cross', grid: 'Grid' },
-    barWidth: [20, 0.5], barHeight: [15, 0.2], barSpacing: [80, 1],
+    barWidth: [20, 0.5], barSpacing: [80, 1],
   }],
   ['Stamp', {
     relief: [15, 0.2], stampTaper: [5, 0.1], plateHeight: [15, 0.2],
@@ -22,6 +22,5 @@ export const GROUPS = [
 export const NEEDS = {
   edgeHeight: s => +s.edge < +s.wall,
   barWidth: s => s.handles !== 'none',
-  barHeight: s => s.handles !== 'none',
   barSpacing: s => s.handles === 'grid',
 };
