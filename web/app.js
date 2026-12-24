@@ -1,6 +1,8 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
 import { GROUPS, NEEDS } from './controls.js';
+import { growth } from './guide.js';
+import { kindOf } from '../src/pieces.js';
 import { createPopup } from './popup.js';
 import { createPreview } from './drawing.js';
 import { createModelView } from './model.js';
@@ -105,7 +107,7 @@ function render() {
   }
   for (const f of document.querySelectorAll('[data-field]')) {
     const id = f.dataset.field;
-    f.hidden = id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    f.hidden = id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   $('mirror-hint').textContent = s.mirror
@@ -114,6 +116,13 @@ function render() {
   if (drawing) {
     $('natural').textContent = `At 1× this drawing is ${drawing.sizes[type].natural.map(n => +n.toFixed(1)).join(' × ')} mm.`;
     $('lines-count').textContent = `Using ${usable().filter(i => drawing.on[i]).length} of ${usable().length} lines and shapes`;
+    // Which colors the preview shows. A cutter follows a shape's stroke and leaves its fill out.
+    const items = usable().map(i => drawing.items[drawing.pieces[i].item]), grows = growth(type, s);
+    const shown = { line: items.some(i => i.stroke === 'ink'), shape: items.some(i => i.fill === 'ink' && (type !== 'cutter' || i.stroke !== 'ink')) };
+    for (const [kind, name] of [['line', 'Drawn lines'], ['shape', 'Filled shapes']]) {
+      const [b, note] = $(`kind-${kind}`).querySelectorAll('b, span span');
+      $(`kind-${kind}`).hidden = !shown[kind]; b.textContent = `${name}:`; note.textContent = grows[kind];
+    }
     drawFlat();
   }
   popup.refresh();
@@ -157,7 +166,7 @@ async function open(getText, name) {
   try {
     const read = await ask('open', { text: await getText() });
     if (at !== latest) return; // a newer drawing was chosen meanwhile
-    drawing = { name, at, full: read.sizes, sizes: read.sizes, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null };
+    drawing = { name, at, full: read.sizes, sizes: read.sizes, items: read.items, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null };
     model = null; view?.clear();
     preview.setDrawing(read.items, read.pieces);
     TYPES.forEach(fitSize);
@@ -229,7 +238,7 @@ $('example').addEventListener('change', e => { const p = e.target.value; if (p) 
 $('reset').addEventListener('click', () => { all[type] = fresh(type); if (drawing) fitSize(type); remember(); render(); });
 $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
-$('flat').addEventListener('piece', e => { $('flat-status').textContent = `Line or shape ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
+$('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
 $('save').addEventListener('click', () => {
   const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp' }[model.type];

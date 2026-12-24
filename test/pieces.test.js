@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readSvg, readArt, measure, build, normalize, asInk, splitPieces, pickPieces } from '../src/index.js';
+import { readSvg, readArt, measure, build, normalize, asInk, splitPieces, pickPieces, kindOf } from '../src/index.js';
 
 const read = body => asInk(readSvg(`<svg xmlns="http://www.w3.org/2000/svg" width="100mm" viewBox="0 0 100 100">${body}</svg>`).items);
 const box = (a, b) => `M${a} ${a}H${b}V${b}H${a}Z`;
@@ -28,4 +28,9 @@ test('the model has only the chosen pieces, and all of them make the same model 
   assert.deepEqual(make([true, true]).positions, build(readArt(items), { ...normalize({ scale: 1, handles: 'none' }), unit: 1 }).positions);
   assert.equal(make([true, true]).pieces, 2); assert.equal(make([true, false]).pieces, 1);
   assert.deepEqual(make([false, true]).size.map(n => +n.toFixed(1)), [30, 30]);
+});
+
+test('drawn lines and filled shapes are told apart', () => {
+  const kinds = body => { const { items } = readSvg(`<svg viewBox="0 0 40 40">${body}</svg>`); return items.map(kindOf); };
+  assert.deepEqual(kinds('<circle cx="9" cy="9" r="5" fill="none" stroke="#000"/><path d="M20 20h9v9h-9z"/><path d="M1 1h9v9z" stroke="#000"/><path d="M1 1h9v9z" fill="#fff"/>'), ['line', 'shape', 'line', 'paper']);
 });
