@@ -2,7 +2,7 @@ import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor 
 import { toStl } from '../src/stl.js';
 import { GROUPS, NEEDS } from './controls.js';
 import { createPopup } from './popup.js';
-import { setItems, drawPreview } from './drawing.js';
+import { createPreview } from './drawing.js';
 import { createModelView } from './model.js';
 
 const $ = id => document.getElementById(id);
@@ -35,7 +35,7 @@ const fresh = type => ({
   ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])),
 });
 let type = DEFAULT_TYPE, all = Object.fromEntries(TYPES.map(t => [t, fresh(t)]));
-let drawing = null; // { name, sizes, warnings }
+let drawing = null; // { name, at, full, sizes, pieces, on, empty }: the whole drawing's sizes, those of the parts in use, and which are
 let model = null; // { positions, size, name, type, key }
 let busy = false;
 
@@ -69,7 +69,7 @@ function options() {
   }
   return o;
 }
-const keyOf = o => JSON.stringify([drawing.name, drawing.at, o]);
+const keyOf = o => JSON.stringify([drawing.name, drawing.at, drawing.on.map(Number).join(''), o]);
 
 function change(id, value) {
   const s = all[type], n = drawing?.sizes[type].natural;
@@ -105,7 +105,7 @@ function render() {
   }
   for (const f of document.querySelectorAll('[data-field]')) {
     const id = f.dataset.field;
-    f.hidden = OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    f.hidden = id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   $('mirror-hint').textContent = s.mirror
@@ -113,6 +113,7 @@ function render() {
     : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
   if (drawing) {
     $('natural').textContent = `At 1× this drawing is ${drawing.sizes[type].natural.map(n => +n.toFixed(1)).join(' × ')} mm.`;
+    $('lines-count').textContent = `Using ${usable().filter(i => drawing.on[i]).length} of ${usable().length} lines and shapes`;
     drawFlat();
   }
   popup.refresh();
@@ -122,8 +123,9 @@ function drawFlat() {
   if (!drawing) return;
   const s = all[type], size = sizeNow();
   if (!size.some(v => v > 0) || size.some(v => !(v >= 0))) return;
-  const step = drawPreview($('flat'), { bounds: drawing.sizes[type].bounds, size, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
-  if (step) $('caption').textContent = `Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  const many = usable().length > 1;
+  const step = preview.draw({ full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
+  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
 }
 function showState() {
   let key = null;
@@ -155,9 +157,9 @@ async function open(getText, name) {
   try {
     const read = await ask('open', { text: await getText() });
     if (at !== latest) return; // a newer drawing was chosen meanwhile
-    drawing = { name, at, sizes: read.sizes };
+    drawing = { name, at, full: read.sizes, sizes: read.sizes, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null };
     model = null; view?.clear();
-    setItems(read.items);
+    preview.setDrawing(read.items, read.pieces);
     TYPES.forEach(fitSize);
     $('name').textContent = name;
     problem(read.warnings.join(' '));
@@ -167,9 +169,34 @@ async function open(getText, name) {
   }
 }
 
+// ---------- lines and shapes in use ----------
+const preview = createPreview($('flat'), i => use(drawing.on.map((v, k) => (k === i ? !v : v))));
+const usable = () => drawing.pieces.flatMap((p, i) => (p.idle ? [] : [i]));
+/** Switches pieces on or off. The rest of the drawing keeps its size, so width and height follow what is left. */
+function use(on) {
+  const from = drawing;
+  from.on = on; problem(''); render(); // show it at once
+  from.ready = ask('choose', { on }).then(sizes => {
+    if (from !== drawing || from.on !== on) return; // overtaken by a newer choice
+    from.empty = !sizes;
+    if (sizes) {
+      for (const t of TYPES) {
+        const s = all[t], old = from.sizes[t].natural, now = sizes[t].natural;
+        const kx = old[0] > 0 ? s.x / old[0] : s.y / old[1], ky = old[1] > 0 ? s.y / old[1] : kx;
+        Object.assign(s, { x: now[0] * kx, y: now[1] * ky });
+        if (!(now[s.axis === 'x' ? 0 : 1] > 0)) s.axis = s.axis === 'x' ? 'y' : 'x';
+      }
+      from.sizes = sizes; remember();
+    }
+    render();
+  }).catch(e => { if (from === drawing && from.on === on) { from.empty = true; problem(e.message); render(); } });
+}
+
 async function make() {
   if (busy || !drawing) return;
   const from = drawing; let o;
+  await from.ready; // sizes may still be on their way
+  if (busy || from !== drawing) return;
   try { o = options(); } catch (e) { return problem(e.message); }
   const key = keyOf(o);
   busy = true; problem(''); showState();
@@ -200,6 +227,9 @@ $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what w
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) open(() => f.text(), nameOf(f.name)); e.target.value = ''; });
 $('example').addEventListener('change', e => { const p = e.target.value; if (p) open(EXAMPLES[p], nameOf(p)); e.target.value = ''; });
 $('reset').addEventListener('click', () => { all[type] = fresh(type); if (drawing) fitSize(type); remember(); render(); });
+$('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
+$('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
+$('flat').addEventListener('piece', e => { $('flat-status').textContent = `Line or shape ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
 $('save').addEventListener('click', () => {
   const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp' }[model.type];

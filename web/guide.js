@@ -98,6 +98,9 @@ const NOTE = 'Side view, sliced in half', TOP = 'View from above';
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
 const PICTURES = {
+  lines: () => [TOP, 'Only the lines in use go into the 3D model. Lines you leave out show dashed, and clicking one again brings it back. The others keep their size.',
+    oval(130, 92, 100, 68, 'line', 'stroke-width="6"') + oval(95, 92, 22, 32, 'line', 'stroke-width="6"') + oval(165, 92, 22, 32, 'dash')
+      + path('M186 104l0 26l7 -6l5 12l6 -3l-5 -11l9 -1z', 'hot') + pointer(252, 60, 187, 86) + label(256, 60, 'Left out') + pointer(252, 24, 196, 40) + label(256, 24, 'In use')],
   x: () => [TOP, 'A bigger number makes it wider.', leaf(165, 82, 1.4) + wide(158, 165 - 27 * 1.4, 165 + 31 * 1.4, 140, 'Width', '', [165, 172, 'middle'])],
   y: () => [TOP, 'A bigger number makes it taller.', leaf(150, 95, 1.6) + tall(222, 95 - 64, 95 + 64, 200, 'Height', '')],
   lock: s => [TOP, s.lock ? 'On: width and height change together, so the drawing keeps its shape.' : 'Off: width and height change on their own, so the drawing can stretch.',
@@ -215,7 +218,7 @@ const OVERVIEW = {
   },
 };
 
-const NAMES = { x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */

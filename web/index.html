@@ -12,7 +12,8 @@
 <header><h1>Clay cutter maker</h1></header>
 
 <section id="drawing" aria-label="Drawing preview">
-  <svg id="flat" role="img" aria-label="Your drawing at its finished size"></svg>
+  <svg id="flat" tabindex="0" role="group" aria-label="Your drawing at its finished size. Arrow keys go through its lines, and Space leaves one out or brings it back."></svg>
+  <p id="flat-status" role="status" class="unseen"></p>
   <p class="caption" id="caption"></p>
 </section>
 
@@ -25,6 +26,11 @@
         <select id="example" aria-label="Open an example"><option value="">Examples</option></select>
       </div>
       <p class="hint" id="name"></p>
+      <div class="field" data-field="lines" hidden>
+        <p id="lines-count"></p>
+        <p class="hint">Click a line in the preview to leave it out or bring it back.</p>
+        <div class="files"><button type="button" id="use-all">Use all</button><button type="button" id="use-none">Use none</button></div>
+      </div>
       <p class="note" id="problem" role="alert" hidden></p>
     </fieldset>
     <fieldset>
