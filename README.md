@@ -8,7 +8,7 @@ Turns an SVG drawing into a 3D-printable clay cutter, stamp, or cutter stamp (ST
 
 ## Website
 
-A page to upload an SVG, click lines to leave them out, set everything with sliders, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+A page to upload an SVG, click lines to leave them out, tell drawn lines from filled shapes by color, set everything with sliders, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
 
 ```sh
 npm install

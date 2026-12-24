@@ -97,7 +97,24 @@ const NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
+/** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
+export function growth(type, { fillMode }) {
+  if (type !== 'cutter') return { line: 'get thicker as you scale up', shape: 'get thicker as you scale up' };
+  return { line: 'keep the line thickness you set', shape: { auto: 'thin ones thicken as you scale up', drawn: 'get thicker as you scale up', trace: 'cut around the edge at the line thickness you set' }[fillMode] };
+}
+
 const PICTURES = {
+  kinds(s, type) {
+    const cutter = type === 'cutter', trace = cutter && s.fillMode === 'trace';
+    const pair = (x, cls, name, grows) => oval(x + 24, 78, 18, 14, cls, 'stroke-width="5"') + arrow(x + 52, 78, x + 72, 78, end) + oval(x + 122, 78, 36, 28, cls, `stroke-width="${grows ? 10 : 5}"`)
+      + text(x + 84, 142, name, 'name', 'middle') + text(x + 84, 160, grows ? 'Twice as thick at 2×' : 'Same thickness at 2×', 'sub', 'middle');
+    const edges = x => [[24, 18, 14, 2.5], [122, 36, 28, 5]].map(([dx, rx, ry, h]) => oval(x + dx, 78, rx + h, ry + h, 'filled', 'stroke-width="3"') + oval(x + dx, 78, rx - h, ry - h, 'filled', 'stroke-width="3"')).join('') + arrow(x + 53, 78, x + 72, 78, end)
+      + text(x + 84, 142, 'Filled shape', 'name', 'middle') + text(x + 84, 160, 'Its edges are cut', 'sub', 'middle');
+    return [TOP, !cutter ? `Drawn lines and filled shapes both get thicker as you scale up.${type === 'cutterstamp' ? ' The outer cutter keeps the line thickness you set.' : ''}`
+      : trace ? 'Everything is cut at the line thickness you set. A filled shape is cut around its edge, even a thin one.'
+        : `A drawn line (a stroke) keeps the line thickness you set. ${s.fillMode === 'drawn' ? 'A filled shape (a closed path)' : 'A thin filled shape (a closed path)'} is the wall itself, so it gets thicker with the drawing.${s.fillMode === 'auto' ? ' A solid one is cut around its edge.' : ''}`,
+    pair(6, 'drawn', 'Drawn line', !cutter) + (trace ? edges(186) : pair(186, 'filled', 'Filled shape', true))];
+  },
   lines: () => [TOP, 'Only the lines in use go into the 3D model. Lines you leave out show dashed, and clicking one again brings it back. The others keep their size.',
     oval(130, 92, 100, 68, 'line', 'stroke-width="6"') + oval(95, 92, 22, 32, 'line', 'stroke-width="6"') + oval(165, 92, 22, 32, 'dash')
       + path('M186 104l0 26l7 -6l5 12l6 -3l-5 -11l9 -1z', 'hot') + pointer(252, 60, 187, 86) + label(256, 60, 'Left out') + pointer(252, 24, 196, 40) + label(256, 24, 'In use')],
@@ -218,7 +235,7 @@ const OVERVIEW = {
   },
 };
 
-const NAMES = { lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */

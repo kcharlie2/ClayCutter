@@ -4,6 +4,7 @@
   color-scheme: light dark;
   --bg: light-dark(#fff, #10131f); --ink: light-dark(#12162b, #eef0fa); --soft: light-dark(#555b75, #a9afc9);
   --line: light-dark(#c9cddd, #3a4060); --grid: light-dark(#e3e7f5, #20263c);
+  --shape: light-dark(#c8500a, #ff9f5a); /* filled shapes; drawn lines are in --ink */
   --cobalt: light-dark(#2342c7, #8fa4ff); --on-cobalt: light-dark(#fff, #10131f);
   --stage: light-dark(#2342c7, #182a80); --note: light-dark(#e6ebff, #232b4d);
 }
@@ -23,10 +24,10 @@ p { margin: 0; }
 #flat text { fill: var(--ink); font-size: 16px; font-weight: 700; }
 #flat .grid { fill: none; stroke: var(--grid); }
 #flat .dim { fill: none; stroke: var(--soft); }
-#flat .off { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .75; }
+#flat .off { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .75; } #flat .off.shape { stroke: var(--shape); }
 #flat .mark { fill: none; stroke: var(--cobalt); stroke-width: 10; stroke-linejoin: round; stroke-linecap: round; opacity: .4; }
-#flat .ink { fill: var(--ink); } #flat .paper { fill: var(--bg); }
-#flat .line { fill: none; stroke: var(--ink); } #flat .line.paper { stroke: var(--bg); }
+#flat .ink { fill: var(--shape); } #flat .paper { fill: var(--bg); }
+#flat .line:not(.off) { fill: none; stroke: var(--ink); } #flat .line.paper:not(.off) { stroke: var(--bg); }
 .caption { padding: 10px 18px 14px; font-size: 14px; color: var(--soft); }
 
 #guide { position: fixed; z-index: 4; padding: 12px 16px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 30px #12162b40; }
@@ -43,6 +44,7 @@ p { margin: 0; }
 #guide-art .ext { stroke: var(--cobalt); stroke-dasharray: 3 3; } #guide-art .ring { stroke: var(--cobalt); stroke-width: 2; }
 #guide-art .arrow { stroke: var(--cobalt); stroke-width: 2; } #guide-art .lead { stroke: var(--soft); }
 #guide-art .fat { stroke: var(--cobalt); stroke-width: 18; stroke-linejoin: round; } #guide-art .far.fat { stroke: var(--soft); }
+#guide-art .drawn, #guide-art .filled { fill: none; stroke: var(--ink); } #guide-art .filled { stroke: var(--shape); }
 #guide-art .pick { fill: var(--note); }
 #guide-art text { font-size: 14px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 #guide-art .name { fill: var(--ink); font-weight: 700; } #guide-art .value, #guide-art .sub { fill: var(--soft); } #guide-art .pick ~ text { stroke: none; }
@@ -84,6 +86,9 @@ button:disabled { cursor: default; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 14px; align-items: center; margin-top: 14px; }
 .field label { grid-column: 1 / -1; }
 .field > p, .field > .files { grid-column: 1 / -1; } .field > .files { margin-top: 8px; }
+.kinds { list-style: none; margin: 0; padding: 0; grid-column: 1 / -1; font-size: 15px; line-height: 1.35; }
+.kinds li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; align-items: baseline; } .kinds li + li { margin-top: 6px; }
+.kinds li::before { content: ''; width: 14px; height: 14px; border-radius: 4px; background: var(--ink); align-self: start; margin-top: 3px; } .kinds .shape::before { background: var(--shape); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .field .hint { grid-column: 1 / -1; }
 .field select { grid-column: 1 / -1; margin-top: 4px; width: 100%; }

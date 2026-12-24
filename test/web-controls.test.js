@@ -15,7 +15,7 @@ test('the website has a control for every setting', () => {
 });
 
 test('every input has a picture that can be drawn at any setting', () => {
-  const sizes = ['lines', 'x', 'y', 'lock', 'scale', 'mirror'];
+  const sizes = ['kinds', 'lines', 'x', 'y', 'lock', 'scale', 'mirror'];
   for (const type of TYPES) {
     const normal = { lock: true, mirror: false, ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
     const own = Object.keys(OPTIONS).filter(id => OPTIONS[id].types.includes(type));

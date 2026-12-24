@@ -1,6 +1,6 @@
 // The flat preview: the drawing as the tool reads it, at its finished size on a
-// millimetre grid. Clicking a line or shape leaves it out or brings it back.
-import { inside } from '../src/pieces.js';
+// millimetre grid, with drawn lines in one color and filled shapes in another. Clicking a line or shape leaves it out or brings it back.
+import { inside, kindOf } from '../src/pieces.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); e.append(...kids); return e; };
@@ -16,7 +16,7 @@ export function createPreview(svg, toggle) {
     hot = -1;
     shapes = pieces.map(({ item, subs, idle }) => {
       const { fill, stroke, sw, rule, cap, join } = items[item], lines = subs.map(s => items[item].subs[s]);
-      return { fill, stroke, sw, rule, cap, join, idle, lines, d: lines.map(s => 'M' + s.pts.map(p => p.map(n => +n.toPrecision(7)).join(' ')).join('L') + (s.closed ? 'Z' : '')).join('') };
+      return { fill, stroke, sw, rule, cap, join, idle, lines, kind: kindOf(items[item]), d: lines.map(s => 'M' + s.pts.map(p => p.map(n => +n.toPrecision(7)).join(' ')).join('L') + (s.closed ? 'Z' : '')).join('') };
     });
   }
 
@@ -38,7 +38,7 @@ export function createPreview(svg, toggle) {
 
     const fills = [], strokes = [], off = [];
     shapes.forEach((s, i) => {
-      if (!on[i]) { off.push(el('path', { d: s.d, class: 'off', 'vector-effect': 'non-scaling-stroke' })); return; }
+      if (!on[i]) { off.push(el('path', { d: s.d, class: `off ${s.kind}`, 'vector-effect': 'non-scaling-stroke' })); return; }
       const cut = wall !== null && s.stroke === 'ink';
       if (s.fill && !cut) fills.push(el('path', { d: s.d, class: s.fill, 'fill-rule': s.rule }));
       if (cut) strokes.push(el('path', { d: s.d, class: 'line', 'stroke-width': Math.max(wall * px, 1), 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));

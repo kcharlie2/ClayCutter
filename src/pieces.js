@@ -46,6 +46,12 @@ export function splitPieces(items) {
   });
 }
 
+/**
+ * What a piece is: a 'line' drawn with a stroke, or a filled 'shape' whose outline is
+ * its edge. White pieces are 'paper'. The stroke wins where there is both.
+ */
+export const kindOf = item => (item.stroke === 'ink' ? 'line' : item.fill === 'ink' ? 'shape' : 'paper');
+
 /** The drawing with only the chosen pieces, or null when no ink is left. */
 export function pickPieces(items, pieces, on) {
   const keep = items.map(() => new Set());
