@@ -18,15 +18,6 @@ export const GROUPS = [
   }],
 ];
 
-export const HINTS = {
-  wall: 'Only changes drawn lines. Closed thin shapes keep the thickness they were drawn with.',
-  edge: 'Set it below the line thickness for a finer edge.',
-  wallTaper: '0 is off. The wall gets this much thicker toward the base.',
-  stampTaper: '0 is off. Lines get this much thicker toward the plate, so pressing harder prints them wider.',
-  fillet: 'A curved blend that keeps the wall from snapping at the border.',
-  handles: 'Bars across the base keep a large open shape from bending.',
-};
-
 /** Settings that do nothing until another one is set. */
 export const NEEDS = {
   edgeHeight: s => +s.edge < +s.wall,

@@ -2,6 +2,7 @@
 // Lengths are millimetres. Clipper works in whole microns (U units per mm).
 import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
+import { steps, wallProfile } from './profile.js';
 
 const C = ClipperLib, U = 1000;
 const NZ = C.PolyFillType.pftNonZero, EO = C.PolyFillType.pftEvenOdd;
@@ -148,34 +149,7 @@ function sloped(levels, outlineAt) {
     at(z) { z = Math.max(z, levels[0]); if (!made.has(z)) made.set(z, outlineAt(z)); return made.get(z); },
   };
 }
-const steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * (i + 1) / n);
-
-// Wall from the base (z0) to the cutting edge (top): a curved fillet out of the
-// border, an optional taper, then the thin edge.
-function wallPart(o, z0, top, shape) {
-  const H = top - z0, wide = Math.max(o.borderWidth, o.wall), edge = Math.min(o.edge, o.wall);
-  const edgeH = edge < o.wall ? Math.min(o.edgeHeight, H * 0.6) : 0, zt = top - edgeH;
-  const grow = Math.min(o.wallTaper, wide - o.wall);
-  const r = Math.min(o.fillet, (zt - z0) * 0.8), side = Math.min(r, (wide - o.wall - grow) / 2), flare = r >= 0.2 && side >= 0.05;
-  const width = z => {
-    if (z > zt) return o.wall + (edge - o.wall) * (z - zt) / edgeH;
-    const u = (z - z0) / r;
-    return o.wall + grow * (zt - z) / (zt - z0) + (flare && u < 1 ? 2 * side * (1 - Math.sqrt(1 - (1 - u) ** 2)) : 0);
-  };
-  const levels = [z0];
-  if (flare) {
-    // Even turns around the arc, close enough to stay within 0.005 mm of the true curve.
-    const n = Math.min(24, Math.max(6, Math.ceil(Math.PI / 4 / Math.acos(1 - 0.005 / Math.max(r, side)))));
-    for (let i = 1; i < n; i++) {
-      const z = z0 + r * (1 - Math.cos(i * Math.PI / 2 / n));
-      if (width(levels.at(-1)) - width(z) > 0.03 && width(z) - width(z0 + r) > 0.03) levels.push(z);
-    }
-    levels.push(z0 + r);
-  }
-  if (zt > levels.at(-1)) levels.push(...steps(levels.at(-1), zt, grow > 0 ? Math.min(8, Math.ceil(grow / 0.25)) : 1));
-  if (edgeH) levels.push(...steps(zt, top, 3));
-  return sloped(levels, z => shape(width(z)));
-}
+const wallPart = (o, z0, top, shape) => { const { levels, width } = wallProfile(o, z0, top); return sloped(levels, z => shape(width(z))); };
 // Raised artwork, upright or spreading towards the plate.
 function stampPart(o, z0, relief, art) {
   const top = z0 + relief;

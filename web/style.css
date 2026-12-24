@@ -27,6 +27,23 @@ p { margin: 0; }
 #flat .line { fill: none; stroke: var(--ink); } #flat .line.paper { stroke: var(--bg); }
 .caption { padding: 10px 18px 14px; font-size: 14px; color: var(--soft); }
 
+#guide { position: fixed; z-index: 4; padding: 12px 16px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 30px #12162b40; }
+#guide.beside::before { content: ''; position: absolute; left: -7px; top: calc(var(--tip) - 7px); width: 12px; height: 12px; border: 1px solid var(--line); border-width: 0 0 1px 1px; background: var(--bg); transform: rotate(45deg); }
+#guide h2 { display: inline; margin: 0 8px 0 0; font-size: 17px; }
+#guide-view { display: inline; font-size: 14px; color: var(--soft); }
+#guide-art svg { display: block; width: 100%; max-height: 30vh; margin: 6px 0; }
+#guide-text { font-size: 15px; line-height: 1.4; }
+#guide-art .solid { fill: var(--soft); } #guide-art .far { fill: var(--soft); opacity: .28; } #guide-art .hot { fill: var(--cobalt); }
+#guide-art .line, #guide-art .trace, #guide-art .dash, #guide-art .vein, #guide-art .inside, #guide-art .ext, #guide-art .ring { fill: none; }
+#guide-art .line { stroke: var(--soft); } #guide-art .trace { stroke: var(--cobalt); stroke-width: 4; } #guide-art .vein { stroke: var(--bg); stroke-width: 2; }
+#guide-art .dash { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 4 4; } #guide-art .inside { stroke: var(--bg); stroke-dasharray: 3 3; }
+#guide-art .ext { stroke: var(--cobalt); stroke-dasharray: 3 3; } #guide-art .ring { stroke: var(--cobalt); stroke-width: 2; }
+#guide-art .arrow { stroke: var(--cobalt); stroke-width: 2; } #guide-art .lead { stroke: var(--soft); }
+#guide-art .fat { stroke: var(--cobalt); stroke-width: 18; stroke-linejoin: round; } #guide-art .far.fat { stroke: var(--soft); }
+#guide-art .pick { fill: var(--note); }
+#guide-art text { font-size: 14px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+#guide-art .name { fill: var(--ink); font-weight: 700; } #guide-art .value, #guide-art .sub { fill: var(--soft); } #guide-art .pick ~ text { stroke: none; }
+
 #model { grid-area: model; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--stage); color: #fff; }
 #stage { flex: 1; min-height: 0; position: relative; transition: opacity .2s; }
 #stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }

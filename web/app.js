@@ -1,17 +1,13 @@
 import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor } from '../src/options.js';
 import { toStl } from '../src/stl.js';
-import { GROUPS, HINTS, NEEDS } from './controls.js';
+import { GROUPS, NEEDS } from './controls.js';
+import { createPopup } from './popup.js';
 import { setItems, drawPreview } from './drawing.js';
 import { createModelView } from './model.js';
 
 const $ = id => document.getElementById(id);
 const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 'default' });
 const FIRST = '../examples/06-flower.svg';
-const ABOUT = {
-  cutter: 'Every line becomes a thin wall that cuts.',
-  stamp: 'The whole drawing is raised on a plate.',
-  cutterstamp: 'A stamp whose outermost boundary is a taller cutter.',
-};
 const STORE = 'clay-cutter-maker';
 
 // ---------- controls ----------
@@ -25,8 +21,8 @@ $('sizes').innerHTML = slider('x', 'Width (X)', 'mm', [1, 200, 0.5]) + slider('y
 $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend>${Object.entries(fields).map(([id, kind]) => {
   const { label, min } = OPTIONS[id];
   if (!kind) return check(id, label);
-  if (Array.isArray(kind)) return slider(id, label, 'mm', [min, ...kind], HINTS[id]);
-  return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>${HINTS[id] ? `<p class="hint">${HINTS[id]}</p>` : ''}</div>`;
+  if (Array.isArray(kind)) return slider(id, label, 'mm', [min, ...kind]);
+  return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>`;
 }).join('')}</fieldset>`).join('');
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
 
@@ -95,6 +91,7 @@ function change(id, value) {
 }
 
 // ---------- page ----------
+const popup = createPopup($('form'), () => ({ type, settings: all[type] }));
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
@@ -111,7 +108,6 @@ function render() {
     f.hidden = OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
-  $('about').textContent = ABOUT[type];
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
@@ -119,6 +115,7 @@ function render() {
     $('natural').textContent = `At 1× this drawing is ${drawing.sizes[type].natural.map(n => +n.toFixed(1)).join(' × ')} mm.`;
     drawFlat();
   }
+  popup.refresh();
   showState();
 }
 function drawFlat() {
