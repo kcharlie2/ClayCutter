@@ -4,7 +4,7 @@ import { normalize } from './options.js';
 import { toStl } from './stl.js';
 
 export { readSvg, readArt, build, normalize, toStl };
-export { OPTIONS, GENERAL, TYPES, defaultFor } from './options.js';
+export { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, TYPES, defaultFor } from './options.js';
 
 /** SVG text in, closed mesh out. See options.js for the settings. */
 export function makeModel(svgText, options) {

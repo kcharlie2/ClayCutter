@@ -19,8 +19,8 @@ node bin/clay-cutter.js --help      # every setting and its default
 
 | To do this | Use |
 | --- | --- |
-| Set the size | `--x 70` or `--y 50` keeps proportions; both together stretch; `--scale 1.5` multiplies the SVG's own size |
-| Turn mirroring off | `--no-mirror` |
+| Set the size | `--x 70` or `--y 50` keeps proportions; both together stretch; `--size 60` sets the longest side; `--scale 1.5` multiplies the SVG's own size |
+| Flip left to right, or not | `--mirror`, `--no-mirror` |
 | Change the depth | `--blade-height`, `--relief` (stamp), `--plate-height` |
 | Change the line thickness | `--wall 1.2`, and `--edge 0.5` for the cutting edge |
 | Change the thick border | `--border-width`, `--border-height` |
@@ -28,7 +28,20 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`, `--bar-height` |
 
-Defaults are all in `src/options.js`.
+### Defaults
+
+| | Cutter | Stamp | Cutter stamp |
+| --- | --- | --- | --- |
+| Longest side | 60 mm | 40 mm | 60 mm |
+| Mirrored | no | yes | yes |
+| Cutter height | 15 mm | | 8 mm above the plate |
+| Line thickness and cutting edge | 0.8 mm | | 0.8 mm |
+| Border | 4 mm wide, 3 mm tall | | 4 mm wide |
+| Fillet | 3 mm | | 3 mm |
+| Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
+| Taper | off | off | off |
+
+They are all in `src/options.js`.
 
 From code:
 
@@ -46,7 +59,7 @@ const bytes = toStl(model.positions);   // model.notes holds any warnings
 - **White** shapes knock out what is under them. Text must be converted to paths. Clipping, masks and embedded pictures are ignored.
 - The size given is the cut line for a cutter and the inked drawing for the other two. The border makes the print slightly larger.
 
-The model is mirrored by default because pressing flips it, so the clay matches the drawing.
+Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
 
 ## Code
 

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeModel, readSvg } from '../src/index.js';
+import { makeModel as make, readSvg, normalize } from '../src/index.js';
+
+// These tests measure at the drawing's own size, with a thinner cutting edge.
+const makeModel = (text, o) => make(text, { ...(o.x || o.y || o.size ? {} : { scale: 1 }), wall: 1, edge: 0.5, borderWidth: 5, relief: 3, ...o });
 
 const examples = { '09-blob-fixed-wall.svg': readFileSync(new URL('../examples/09-blob-fixed-wall.svg', import.meta.url), 'utf8') };
 const svg = (body, attrs = 'width="100mm" viewBox="0 0 100 100"') => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${body}</svg>`;
@@ -22,6 +25,15 @@ test('sizes: scale, one side, both sides', () => {
   assert.deepEqual(size({ x: 30 }), [30, 40]);
   assert.deepEqual(size({ y: 160 }), [120, 160]);
   assert.deepEqual(size({ x: 30, y: 30 }), [30, 30]);
+});
+test('defaults: longest side and mirroring depend on the type', () => {
+  const max = type => +Math.max(...make(ell, { type }).size).toFixed(2);
+  assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(max), [60, 40, 60]);
+  assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(type => normalize({ type }).mirror), [false, true, true]);
+  const m = make(circle, { handles: 'none' });
+  assert.equal(m.overall[2], 15); near(slice(m, 1), ring(30, 4), wide); near(slice(m, 14), ring(30, 0.8), wide);
+  assert.equal(make(circle, { type: 'stamp' }).overall[2], 7);
+  assert.deepEqual(make(ell, { size: 40 }).size.map(n => +n.toFixed(2)), [30, 40]);
 });
 test('px drawings use 96 px to the inch', () => near(makeModel(svg(`<circle r="48" ${line}/>`, ''), {}).size[0], 25.4, 0.05));
 test('mirroring flips left and right only', () => {

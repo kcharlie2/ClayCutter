@@ -182,7 +182,7 @@ export function build(src, o) {
   if (!(ref.w > 0 || ref.h > 0)) throw Error('No visible lines or shapes were found in this SVG.');
   const nat = [ref.w / U / src.k * o.unit, ref.h / U / src.k * o.unit]; // mm at 1x
   let sx, sy;
-  if (!o.x && !o.y) sx = sy = o.scale;
+  if (!o.x && !o.y) sx = sy = o.size ? o.size / Math.max(...nat) : o.scale;
   else { // one size sets the other; both together stretch
     sx = o.x && nat[0] ? o.x / nat[0] : 0; sy = o.y && nat[1] ? o.y / nat[1] : 0;
     if (!sx && !sy) throw Error('This drawing has no length in that direction.');
