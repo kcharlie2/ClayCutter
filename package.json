@@ -1,0 +1,23 @@
+{
+  "name": "clay-cutters",
+  "version": "0.1.0",
+  "description": "Turn SVG drawings into 3D-printable clay cutters, stamps and cutter stamps",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "clay-cutter": "bin/clay-cutter.js"
+  },
+  "exports": "./src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.8",
+    "cdt2d": "^1.0.0",
+    "clipper-lib": "^6.4.2",
+    "svgpath": "^2.6.0"
+  }
+}

@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makeModel, readSvg } from '../src/index.js';
+
+const examples = { '09-blob-fixed-wall.svg': readFileSync(new URL('../examples/09-blob-fixed-wall.svg', import.meta.url), 'utf8') };
+const svg = (body, attrs = 'width="100mm" viewBox="0 0 100 100"') => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${body}</svg>`;
+const line = 'fill="none" stroke="#000" stroke-width="2"';
+const circle = svg(`<circle cx="50" cy="50" r="40" ${line}/>`);
+const ell = svg(`<path d="M10 10H70V30H30V90H10Z" ${line}/>`);
+
+// Cross-section area at height z.
+const slice = (m, z) => { const l = m.layers.find(l => z >= l.z0 && z < l.z1); return l.paths.reduce((s, p) => s + p.reduce((q, a, i) => { const b = p[(i + 1) % p.length]; return q + a.X * b.Y - b.X * a.Y; }, 0) / 2, 0) / 1e6; };
+const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
+const ring = (r, t) => 2 * Math.PI * r * t;
+const wide = ring(40, 0.05); // walls are held to 0.05 mm
+
+test('sizes: scale, one side, both sides', () => {
+  const size = o => makeModel(ell, o).size.map(n => +n.toFixed(2));
+  assert.deepEqual(size({}), [60, 80]);
+  assert.deepEqual(size({ scale: 0.5 }), [30, 40]);
+  assert.deepEqual(size({ x: 30 }), [30, 40]);
+  assert.deepEqual(size({ y: 160 }), [120, 160]);
+  assert.deepEqual(size({ x: 30, y: 30 }), [30, 30]);
+});
+test('px drawings use 96 px to the inch', () => near(makeModel(svg(`<circle r="48" ${line}/>`, ''), {}).size[0], 25.4, 0.05));
+test('mirroring flips left and right only', () => {
+  const side = o => { const l = makeModel(ell, { handles: 'none', ...o }).layers.at(-1); let left = 0; for (const p of l.paths) for (const q of p) if (q.X < 0 && q.Y < -30000) left++; return left > 0; };
+  assert.equal(side({ mirror: false }), true); assert.equal(side({ mirror: true }), false);
+});
+test('height, line thickness and border are as asked', () => {
+  const m = makeModel(circle, { bladeHeight: 20, wall: 1.4, edge: 1.4, borderWidth: 6, borderHeight: 4, fillet: 0, handles: 'none' });
+  assert.equal(m.overall[2], 20);
+  near(slice(m, 1), ring(40, 6), wide); near(slice(m, 5), ring(40, 1.4), wide); near(slice(m, 19), ring(40, 1.4), wide);
+});
+test('fillet curves from border to wall', () => {
+  const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
+  assert.ok(t(3.1) > 4 && t(4) > 1.5 && t(4) < t(3.1)); near(t(6.5), 1, 0.05);
+});
+test('taper gets thicker toward the base', () => {
+  const m = makeModel(circle, { wallTaper: 2, fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
+  near(t(3.1), 3, 0.15); near(t(11.9), 1, 0.15); near(t(7.5), 2, 0.15);
+  const s = makeModel(circle, { type: 'stamp', stampTaper: 1.5 });
+  near(slice(s, 3.01) / ring(40, 1), 3.5, 0.15); near(slice(s, 5.99) / ring(40, 1), 2, 0.05);
+});
+test('closed thin shapes keep their drawn thickness', () => {
+  const a = makeModel(examples['09-blob-fixed-wall.svg'], { wall: 1 }), b = makeModel(examples['09-blob-fixed-wall.svg'], { wall: 2 });
+  near(slice(a, 8), slice(b, 8), 0.5); assert.match(a.notes.join(), /thickness comes from the drawing/);
+});
+test('loose parts are joined by handles, or reported', () => {
+  const two = svg(`<circle cx="20" cy="50" r="12" ${line}/><circle cx="80" cy="50" r="12" ${line}/>`);
+  assert.equal(makeModel(two, {}).pieces, 1);
+  const m = makeModel(two, { handles: 'none' }); assert.equal(m.pieces, 2); assert.match(m.notes.join(), /2 separate pieces/);
+});
+test('cutter stamp: only the outermost boundary reaches full height', () => {
+  const m = makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="15" ${line}/>`), { type: 'cutterstamp', edge: 1, fillet: 0 });
+  assert.equal(m.overall[2], 11);
+  near(slice(m, 9), ring(40, 1), wide); near(slice(m, 4), ring(40, 1) + ring(15, 2), 1.5 * wide);
+});
+test('reads classes, transforms, use, white knock-outs and hidden parts', () => {
+  const r = readSvg(svg(`<style>.a{fill:none;stroke:#333} rect.h{display:none}</style><defs><circle id="d" r="5" class="a"/></defs>
+    <rect width="100" height="100" fill="#fff"/><g transform="translate(50 50) scale(4)"><circle class="a" r="10" style="stroke-width:.5"/></g>
+    <use href="#d" x="50" y="50"/><rect class="h" width="300" height="300"/><text>hi</text>`));
+  assert.deepEqual(r.items.map(i => [i.fill, i.stroke, +i.sw.toFixed(3)]), [['paper', '', 1], ['', 'ink', 2], ['', 'ink', 1]]);
+  near(r.items[1].subs[0].pts[0][0], 10, 1e-6); near(r.items[2].subs[0].pts[0][0], 45, 1e-6);
+  assert.match(r.warnings.join(), /Text is skipped/);
+  const m = makeModel(svg('<rect width="100" height="100"/><circle cx="50" cy="50" r="20" fill="white"/>'), { type: 'stamp' });
+  near(slice(m, 5), 1e4 - Math.PI * 400, 5);
+});
+test('warns when stamp detail is too fine, and only then', () => {
+  const stamp = x => makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="37" ${line}/><path d="M50 20L70 60H30Z"/>`), { type: 'stamp', x }).notes.join();
+  assert.equal(stamp(82), ''); assert.match(stamp(25), /lines are under/); assert.match(stamp(25), /gaps are under/);
+});
+test('bad input is explained', () => {
+  assert.throws(() => makeModel('nope', {}), /not a readable SVG/);
+  assert.throws(() => makeModel(svg(''), {}), /No visible/);
+  assert.throws(() => makeModel(circle, { wall: 'x' }), /Line thickness/);
+  assert.throws(() => makeModel(circle, { type: 'mug' }), /Type must be/);
+});
