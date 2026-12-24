@@ -249,17 +249,18 @@ function plan(src, o) {
       top = o.plateHeight + o.relief;
       solids.push(upright(o.plateHeight, base), raised = stampPart(o, o.plateHeight, o.relief, art));
     } else {
-      const space = o.space, gap = o.wall / 2 + o.gap;
+      const outside = o.outerBorder === 'stamp', gap = o.wall / 2 + o.gap;
       let line = [], keep = [];
-      for (const pc of pieces(space > 0 ? union(outers(offset(art, space + gap)), []) : art)) {
-        if (space > 0) { line.push(pc[0]); keep = keep.concat(offset([pc[0]], -gap)); continue; }
+      for (const pc of pieces(outside ? union(outers(offset(art, gap)), []) : art)) {
+        if (outside) { line.push(pc[0]); continue; } // the cutter goes around the whole drawing
         // A drawn outline becomes the blade itself; a solid shape is cut around its edge.
         const w = isLineArt(pc) ? meanWidth(pc) : 0, mid = w ? offset([pc[0]], -w / 2) : [pc[0]];
         line = line.concat(mid); keep = keep.concat(w ? both(offset([pc[0]], -1.35 * w), offset(mid, -gap)) : offset(mid, -gap));
       }
       line = outers(union(line, [])); // only the outermost boundary cuts
       keep = union(keep, []);
-      const whole = art; art = offset(offset(both(art, keep), -0.12), 0.12);
+      const whole = art;
+      if (!outside) art = offset(offset(both(art, keep), -0.12), 0.12);
       const ring = t => offset(line, t / 2, J.jtRound, E.etClosedLine);
       base = join(union(outers(offset(line, Math.max(o.borderWidth, o.wall) / 2)), []), 6);
       top = o.plateHeight + o.bladeHeight;

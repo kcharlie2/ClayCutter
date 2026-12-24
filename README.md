@@ -4,7 +4,7 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
-- **cutterstamp**: a stamp whose outermost boundary is a taller cutter.
+- **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
 
 ## Website
 
@@ -40,6 +40,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
+| Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults

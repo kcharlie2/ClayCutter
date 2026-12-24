@@ -97,6 +97,11 @@ test('cutter stamp: only the outermost boundary reaches full height', () => {
   assert.equal(m.overall[2], 11);
   near(slice(m, 9), ring(40, 1), wide); near(slice(m, 4), ring(40, 1) + ring(15, 2), 1.5 * wide);
 });
+test('cutter stamp: the outer border can be stamped, with the cutter just outside', () => {
+  const m = makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="15" ${line}/>`), { type: 'cutterstamp', edge: 1, fillet: 0, outerBorder: 'stamp', gap: 2 });
+  // The drawing reaches 41 from the middle, then 2 of gap, then a wall 1 thick.
+  near(slice(m, 9), ring(43.5, 1), wide); near(slice(m, 4), ring(43.5, 1) + ring(40, 2) + ring(15, 2), 2 * wide);
+});
 test('reads classes, transforms, use, white knock-outs and hidden parts', () => {
   const r = readSvg(svg(`<style>.a{fill:none;stroke:#333} rect.h{display:none}</style><defs><circle id="d" r="5" class="a"/></defs>
     <rect width="100" height="100" fill="#fff"/><g transform="translate(50 50) scale(4)"><circle class="a" r="10" style="stroke-width:.5"/></g>
