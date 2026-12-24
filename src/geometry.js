@@ -138,9 +138,21 @@ function handleBars(sil, o) {
   return both(union(rects, []), sil);
 }
 
-// Wall thickness from the base (z0) to the cutting edge (top), as nested steps:
-// a curved fillet into the base, an optional taper, then the thin edge.
-function wallSteps(o, z0, top, shape) {
+// A solid part: its outline at each height, up to `top`. Between the heights in
+// `levels` its sides are straight slopes; a part without levels has upright sides.
+const upright = (top, paths) => ({ top, levels: [], at: () => paths });
+function sloped(levels, outlineAt) {
+  const made = new Map();
+  return {
+    top: levels.at(-1), levels,
+    at(z) { z = Math.max(z, levels[0]); if (!made.has(z)) made.set(z, outlineAt(z)); return made.get(z); },
+  };
+}
+const steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * (i + 1) / n);
+
+// Wall from the base (z0) to the cutting edge (top): a curved fillet out of the
+// border, an optional taper, then the thin edge.
+function wallPart(o, z0, top, shape) {
   const H = top - z0, wide = Math.max(o.borderWidth, o.wall), edge = Math.min(o.edge, o.wall);
   const edgeH = edge < o.wall ? Math.min(o.edgeHeight, H * 0.6) : 0, zt = top - edgeH;
   const grow = Math.min(o.wallTaper, wide - o.wall);
@@ -150,18 +162,26 @@ function wallSteps(o, z0, top, shape) {
     const u = (z - z0) / r;
     return o.wall + grow * (zt - z) / (zt - z0) + (flare && u < 1 ? 2 * side * (1 - Math.sqrt(1 - (1 - u) ** 2)) : 0);
   };
-  const out = [], span = (a, b, n) => { for (let i = 0; i < n; i++) out.push({ group: 'wall', top: a + (b - a) * (i + 1) / n, paths: shape(width(a + (b - a) * (i + 0.5) / n)) }); };
-  const zf = flare ? z0 + r : z0;
-  if (flare) span(z0, zf, Math.min(10, Math.max(4, Math.round(r / 0.25))));
-  span(zf, zt, grow > 0 ? Math.min(16, Math.max(3, Math.ceil(grow / 0.12))) : 1);
-  if (edgeH) span(zt, top, 4);
-  return out;
+  const levels = [z0];
+  if (flare) {
+    // Even turns around the arc, close enough to stay within 0.005 mm of the true curve.
+    const n = Math.min(24, Math.max(6, Math.ceil(Math.PI / 4 / Math.acos(1 - 0.005 / Math.max(r, side)))));
+    for (let i = 1; i < n; i++) {
+      const z = z0 + r * (1 - Math.cos(i * Math.PI / 2 / n));
+      if (width(levels.at(-1)) - width(z) > 0.03 && width(z) - width(z0 + r) > 0.03) levels.push(z);
+    }
+    levels.push(z0 + r);
+  }
+  if (zt > levels.at(-1)) levels.push(...steps(levels.at(-1), zt, grow > 0 ? Math.min(8, Math.ceil(grow / 0.25)) : 1));
+  if (edgeH) levels.push(...steps(zt, top, 3));
+  return sloped(levels, z => shape(width(z)));
 }
-// Raised artwork, straight or spreading towards the plate.
-function stampSteps(o, z0, relief, art) {
-  if (!(o.stampTaper > 0)) return [{ group: 'art', top: z0 + relief, paths: art }];
-  const n = Math.min(12, Math.max(3, Math.ceil(o.stampTaper / 0.12)));
-  return Array.from({ length: n }, (_, i) => ({ group: 'art', top: z0 + relief * (i + 1) / n, paths: i === n - 1 ? art : offset(art, o.stampTaper / 2 * (1 - (i + 0.5) / n)) }));
+// Raised artwork, upright or spreading towards the plate.
+function stampPart(o, z0, relief, art) {
+  const top = z0 + relief;
+  if (!(o.stampTaper > 0)) return upright(top, art);
+  const levels = [z0, ...steps(z0, top, Math.min(8, Math.max(2, Math.ceil(o.stampTaper / 0.25))))];
+  return sloped(levels, z => (z >= top ? art : offset(art, o.stampTaper / 2 * (top - z) / relief)));
 }
 
 // Stamp detail shrinks with the drawing, so say when it gets too fine to print.
@@ -174,13 +194,22 @@ function thinSpots(art) {
   return notes;
 }
 
+/** The part of a drawing that a size refers to: the cut lines for a cutter, the inked artwork otherwise. */
+export function measure(src, type, unit) {
+  const ref = type === 'cutter' ? box([...src.lines.map(l => l.p), ...src.fills]) : box(src.art);
+  if (!(ref.w > 0 || ref.h > 0)) throw Error('No visible lines or shapes were found in this SVG.');
+  const user = n => n / U / src.k; // back to SVG units
+  return {
+    ref,
+    bounds: { x: user(ref.x0), y: user(ref.y0), w: user(ref.w), h: user(ref.h) },
+    natural: [user(ref.w) * unit, user(ref.h) * unit], // mm at 1x
+  };
+}
+
 /** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
 export function build(src, o) {
   const cutter = o.type === 'cutter', notes = [];
-  // The measured size: the cut lines for a cutter, the inked artwork otherwise.
-  const ref = cutter ? box([...src.lines.map(l => l.p), ...src.fills]) : box(src.art);
-  if (!(ref.w > 0 || ref.h > 0)) throw Error('No visible lines or shapes were found in this SVG.');
-  const nat = [ref.w / U / src.k * o.unit, ref.h / U / src.k * o.unit]; // mm at 1x
+  const { ref, natural: nat } = measure(src, o.type, o.unit);
   let sx, sy;
   if (!o.x && !o.y) sx = sy = o.size ? o.size / Math.max(...nat) : o.scale;
   else { // one size sets the other; both together stretch
@@ -196,8 +225,7 @@ export function build(src, o) {
   const move = p => p.map(q => ({ X: Math.round((q.X - mx) * fx), Y: Math.round((q.Y - my) * fy) }));
   const place = ps => union(fx * fy < 0 ? ps.map(p => move(p).reverse()) : ps.map(move), []);
 
-  // Everything starts at z = 0 and ends at `top`. Within a group, taller parts
-  // sit inside shorter ones, and are listed after them.
+  // The solid is everything these parts cover. Each starts at z = 0.
   const solids = []; let base, top, drawn = 0;
   if (cutter) {
     const lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
@@ -222,13 +250,13 @@ export function build(src, o) {
     base = rim;
     if (o.handles !== 'none') {
       const bars = handleBars(sil, o), joined = join(union(rim, bars), o.barWidth);
-      solids.push({ group: 'bars', top: Math.min(o.barHeight, o.bladeHeight - 1), paths: joined });
+      solids.push(upright(Math.min(o.barHeight, o.bladeHeight - 1), joined));
       base = joined;
     }
     const rimTop = Math.min(o.borderHeight, o.bladeHeight - 1);
-    solids.push({ group: 'wall', top: rimTop, paths: rim });
+    solids.push(upright(rimTop, rim));
     top = o.bladeHeight;
-    solids.push(...wallSteps(o, rimTop, top, shape));
+    solids.push(wallPart(o, rimTop, top, shape));
     if (drawn) notes.push(`These lines are closed shapes, so their thickness comes from the drawing (about ${drawn.toFixed(1)} mm at this size). Line thickness does not change them.`);
     const n = pieces(base).length;
     if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
@@ -244,7 +272,7 @@ export function build(src, o) {
         base = [Array.from({ length: 180 }, (_, i) => ({ X: Math.round(x + (r + m) * Math.cos(i * Math.PI / 90)), Y: Math.round(y + (r + m) * Math.sin(i * Math.PI / 90)) }))];
       } else base = join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6);
       top = o.plateHeight + o.relief;
-      solids.push({ group: 'plate', top: o.plateHeight, paths: base }, ...stampSteps(o, o.plateHeight, o.relief, art));
+      solids.push(upright(o.plateHeight, base), stampPart(o, o.plateHeight, o.relief, art));
     } else {
       const space = o.space, gap = o.wall / 2 + o.gap;
       let line = [], keep = [];
@@ -261,32 +289,21 @@ export function build(src, o) {
       base = join(union(outers(offset(line, Math.max(o.borderWidth, o.wall) / 2)), []), 6);
       top = o.plateHeight + o.bladeHeight;
       const relief = Math.min(o.relief, o.bladeHeight - 0.5);
-      solids.push({ group: 'plate', top: o.plateHeight, paths: base });
-      if (areaOf(art) > 0.2 * U * U) solids.push(...stampSteps(o, o.plateHeight, relief, art));
+      solids.push(upright(o.plateHeight, base));
+      if (areaOf(art) > 0.2 * U * U) solids.push(stampPart(o, o.plateHeight, relief, art));
       else if (areaOf(whole) > 0) notes.push('Only an outline was found, so there is nothing inside it to stamp.');
-      solids.push(...wallSteps(o, o.plateHeight, top, ring));
+      solids.push(wallPart(o, o.plateHeight, top, ring));
     }
   }
 
-  // Slice into layers. Each one sits a hair inside the layer below, so no two
-  // walls ever share an edge and the mesh closes exactly.
-  for (const s of solids) s.top = Math.round(s.top * U) / U;
   for (const r of [0.02, 0.035, 0.05, 0.08]) {
-    const tops = [...new Set(solids.map(s => s.top))].filter(z => z > 0).sort((a, b) => a - b);
-    const layers = []; let z0 = 0, under = null;
-    for (const z1 of tops) {
-      let ps = tidy(union(['plate', 'bars', 'wall', 'art'].flatMap(g => solids.find(s => s.group === g && s.top >= z1)?.paths ?? []), []), r);
-      if (under) ps = both(ps, offset(under, -0.015));
-      ps = ps.map(straighten).filter(p => p.length > 2 && Math.abs(C.Clipper.Area(p)) > 0.005 * U * U);
-      if (!ps.length) break;
-      layers.push({ z0, z1, paths: ps }); under = ps; z0 = z1;
-    }
-    if (!layers.length) throw Error('The shape is too thin to build at this size.');
+    const sections = slice(solids, r);
+    if (sections.length < 2) throw Error('The shape is too thin to build at this size.');
     let mesh = null;
-    try { mesh = extrude(layers); } catch { /* retry with a wider clean-up */ }
+    try { mesh = skin(sections); } catch { /* retry with a wider clean-up */ }
     if (mesh && mesh.open === 0) {
-      const b = box(layers[0].paths);
-      return { ...mesh, drawn, layers, notes, size, natural: nat, overall: [b.w / U, b.h / U, z0], pieces: pieces(layers[0].paths).length };
+      const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
+      return { ...mesh, drawn, notes, size, natural: nat, overall: [b.w / U, b.h / U, sections.at(-1).z], pieces: pieces(foot).length };
     }
   }
   throw Error('This shape could not be made into a closed solid. Try a slightly different size or wall thickness.');
@@ -303,27 +320,77 @@ function straighten(p) {
   return p;
 }
 
-function extrude(layers) {
+// Cross-sections from the bottom up, each a height and its separate pieces. Two at
+// one height mean a flat step. A piece that does not change is the same object in
+// both sections. One that changes sits a hair inside the section below, so the two
+// outlines never touch and the mesh closes exactly.
+const HAIR = 0.005;
+function slice(solids, r) {
+  const at = z => Math.round(z * U) / U, tops = solids.map(s => at(s.top));
+  const heights = [...new Set(solids.flatMap((s, i) => [tops[i], ...s.levels.map(at)]))].filter(z => z > 0).sort((a, b) => a - b);
+  const sections = []; let before = null;
+  // Adds the section at z of the parts that go on above it, or that reach it.
+  const add = (z, on) => {
+    const parts = on.map(s => s.at(z)), last = sections.at(-1);
+    if (before && parts.length === before.length && parts.every((p, i) => p === before[i])) { // nothing changed since the last one
+      if (last.z !== z) sections.push({ z, pieces: last.pieces });
+      return true;
+    }
+    before = parts;
+    const keep = new Map(last?.pieces.map(p => [p.key, p])), inner = last && offset(last.pieces.flatMap(p => p.paths), -HAIR);
+    const list = pieces(tidy(union(parts.flat(), []), r)).map(paths => {
+      const key = paths.map(keyOf).sort().join('|');
+      if (keep.has(key)) return keep.get(key);
+      const fit = (inner ? both(paths, inner) : paths).map(straighten).filter(p => p.length > 2 && Math.abs(C.Clipper.Area(p)) > 0.005 * U * U);
+      return { key, paths: fit };
+    }).filter(p => p.paths.length);
+    if (list.length) sections.push({ z, pieces: list });
+    return list.length > 0;
+  };
+  add(0, solids);
+  for (const z of heights) {
+    if (!add(z, solids.filter((s, i) => tops[i] >= z))) break;
+    if (tops.includes(z) && z < heights.at(-1) && !add(z, solids.filter((s, i) => tops[i] > z))) break;
+  }
+  return sections;
+}
+// The same for any starting point, so equal outlines can be recognised.
+function keyOf(p) {
+  let k = 0;
+  p.forEach((q, i) => { if (q.X < p[k].X || q.X === p[k].X && q.Y < p[k].Y) k = i; });
+  return p.map((_, i) => { const q = p[(k + i) % p.length]; return q.X + ',' + q.Y; }).join(' ');
+}
+
+// Closes the surface over the sections: upright walls where a piece stays the same,
+// and slopes or flat steps from one outline to the next where it changes.
+function skin(sections) {
   const v = [], id = new Map(), tri = [];
   const at = (q, z) => { const key = q.X + ',' + q.Y + ',' + z; let i = id.get(key); if (i === undefined) { i = v.length / 3; id.set(key, i); v.push(q.X / U, q.Y / U, z); } return i; };
-  const cap = (paths, z, up) => {
+  // Fills between outlines, seen from above. Every corner keeps its own outline's height.
+  const fill = (rings, up) => {
     const pts = [], idx = new Map(), edges = [];
-    const n = q => { const key = q.X + ',' + q.Y; let i = idx.get(key); if (i === undefined) { i = pts.length; idx.set(key, i); pts.push([q.X, q.Y]); } return i; };
-    for (const p of paths) p.forEach((q, i) => edges.push([n(q), n(p[(i + 1) % p.length])]));
-    for (const [a, b, c] of cdt2d(pts, edges, { exterior: false })) {
+    for (const [paths, z] of rings) for (const p of paths) {
+      const n = p.map(q => { const key = q.X + ',' + q.Y; let i = idx.get(key); if (i === undefined) { i = pts.length; idx.set(key, i); pts.push([q.X, q.Y, z]); } return i; });
+      n.forEach((a, i) => edges.push([a, n[(i + 1) % n.length]]));
+    }
+    if (!pts.length) return;
+    for (const [a, b, c] of cdt2d(pts.map(([x, y]) => [x, y]), edges, { exterior: false })) {
       const [A, B, D] = [pts[a], pts[b], pts[c]], ccw = (B[0] - A[0]) * (D[1] - A[1]) > (B[1] - A[1]) * (D[0] - A[0]);
-      const t = [a, ccw === up ? b : c, ccw === up ? c : b].map(i => at({ X: pts[i][0], Y: pts[i][1] }, z));
-      tri.push(...t);
+      tri.push(...[a, ccw === up ? b : c, ccw === up ? c : b].map(i => at({ X: pts[i][0], Y: pts[i][1] }, pts[i][2])));
     }
   };
-  layers.forEach((l, k) => {
-    for (const p of l.paths) p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length], a0 = at(a, l.z0), b0 = at(b, l.z0), a1 = at(a, l.z1), b1 = at(b, l.z1);
+  const all = s => s.pieces.flatMap(p => p.paths);
+  sections.forEach((s, k) => {
+    const next = sections[k + 1];
+    if (!next) return fill([[all(s), s.z]], true);
+    const same = new Set(s.pieces.filter(p => next.pieces.includes(p))), changed = t => t.pieces.filter(p => !same.has(p)).flatMap(p => p.paths);
+    if (next.z > s.z) for (const { paths } of same) for (const p of paths) p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length], a0 = at(a, s.z), b0 = at(b, s.z), a1 = at(a, next.z), b1 = at(b, next.z);
       tri.push(a0, b0, b1, a0, b1, a1);
     });
-    cap([...l.paths, ...(layers[k + 1]?.paths ?? [])], l.z1, true);
+    fill([[changed(s), s.z], [changed(next), next.z]], true);
   });
-  cap(layers[0].paths, 0, false);
+  fill([[all(sections[0]), 0]], false);
   // Every edge must be walked equally often in both directions.
   const N = v.length / 3, edge = new Map(); let open = 0, volume = 0;
   for (let i = 0; i < tri.length; i += 3) for (let j = 0; j < 3; j++) {
