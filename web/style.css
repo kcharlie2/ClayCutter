@@ -27,6 +27,22 @@ p { margin: 0; }
 #flat .line { fill: none; stroke: var(--ink); } #flat .line.paper { stroke: var(--bg); }
 .caption { padding: 10px 18px 14px; font-size: 14px; color: var(--soft); }
 
+#guide { flex: none; padding: 12px 18px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+#guide h2 { display: inline; margin: 0 8px 0 0; font-size: 17px; }
+#guide-view { display: inline; font-size: 14px; color: var(--soft); }
+#guide-art svg { display: block; width: 100%; height: clamp(110px, 27vh, 250px); margin: 6px 0; }
+#guide-text { min-height: 4.2em; font-size: 15px; line-height: 1.4; }
+#guide-art .solid { fill: var(--soft); } #guide-art .far { fill: var(--soft); opacity: .28; } #guide-art .hot { fill: var(--cobalt); }
+#guide-art .line, #guide-art .trace, #guide-art .dash, #guide-art .vein, #guide-art .inside, #guide-art .ext, #guide-art .ring { fill: none; }
+#guide-art .line { stroke: var(--soft); } #guide-art .trace { stroke: var(--cobalt); stroke-width: 4; } #guide-art .vein { stroke: var(--bg); stroke-width: 2; }
+#guide-art .dash { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 4 4; } #guide-art .inside { stroke: var(--bg); stroke-dasharray: 3 3; }
+#guide-art .ext { stroke: var(--cobalt); stroke-dasharray: 3 3; } #guide-art .ring { stroke: var(--cobalt); stroke-width: 2; }
+#guide-art .arrow { stroke: var(--cobalt); stroke-width: 2; } #guide-art .lead { stroke: var(--soft); }
+#guide-art .fat { stroke: var(--cobalt); stroke-width: 18; stroke-linejoin: round; } #guide-art .far.fat { stroke: var(--soft); }
+#guide-art .pick { fill: var(--note); }
+#guide-art text { font-size: 14px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+#guide-art .name { fill: var(--ink); font-weight: 700; } #guide-art .value, #guide-art .sub { fill: var(--soft); } #guide-art .pick ~ text { stroke: none; }
+
 #model { grid-area: model; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--stage); color: #fff; }
 #stage { flex: 1; min-height: 0; position: relative; transition: opacity .2s; }
 #stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
@@ -80,6 +96,8 @@ body.drag::after { content: 'Drop the SVG here'; position: fixed; inset: 16px; z
 
 @media (max-width: 1150px) {
   body { grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / 370px minmax(0, 1fr); grid-template-areas: 'head drawing' 'form drawing' 'form model'; }
+  #guide { border-block: 1px solid var(--line); border-top: 0; padding: 0 20px 8px; }
+  #guide-art svg { height: clamp(90px, 21vh, 190px); }
 }
 @media (max-width: 760px) {
   html, body { height: auto; }
@@ -90,6 +108,9 @@ body.drag::after { content: 'Drop the SVG here'; position: fixed; inset: 16px; z
   #model { height: 80svh; }
   #fields { overflow: visible; padding: 20px 16px 24px; }
   form { display: block; }
+  #guide { position: sticky; top: 0; z-index: 2; padding: 10px 16px 6px; }
+  #guide-text { font-size: 14px; }
   #bar { position: sticky; bottom: 0; z-index: 2; padding: 10px 16px; }
 }
+@media (max-width: 760px) and (max-height: 560px) { #guide { position: static; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

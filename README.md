@@ -79,11 +79,13 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | --- | --- |
 | `src/read-svg.js` | SVG text to flattened outlines, with styles and transforms applied. No browser needed. |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
+| `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
 | `bin/clay-cutter.js` | Command line tool |
 | `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
 | `web/app.js` | The page: settings, upload, making and downloading models |
+| `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/drawing.js`, `web/model.js` | Flat preview and 3D view |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
