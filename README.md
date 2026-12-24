@@ -1,14 +1,14 @@
 # Clay cutters
 
-Turns an SVG drawing into a 3D-printable clay cutter, stamp, or cutter stamp (STL, in mm).
+Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, or cutter stamp (STL, in mm).
 
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
-- **cutterstamp**: a stamp whose outermost boundary is a taller cutter.
+- **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
 
 ## Website
 
-A page to upload an SVG, set everything with sliders, see the drawing at its finished size, make the 3D model and download the STL. Drawings stay in the browser; nothing is sent anywhere.
+A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download it as an STL or as a file for Bambu Studio. Drawings stay in the browser; nothing is sent anywhere.
 
 ```sh
 npm install
@@ -33,12 +33,15 @@ node bin/clay-cutter.js --help      # every setting and its default
 | --- | --- |
 | Set the size | `--x 70` or `--y 50` keeps proportions; both together stretch; `--size 60` sets the longest side; `--scale 1.5` multiplies the SVG's own size |
 | Flip left to right, or not | `--mirror`, `--no-mirror` |
-| Change the depth | `--blade-height`, `--relief` (stamp), `--plate-height` |
+| Change the depth | `--blade-height` (from the top of the border or plate), `--relief` (stamp), `--plate-height` |
 | Change the line thickness | `--wall 1.2`, and `--edge 0.5` for the cutting edge |
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
-| Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`, `--bar-height` |
+| Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
+| Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
+| Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
+| Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
 
@@ -46,12 +49,13 @@ node bin/clay-cutter.js --help      # every setting and its default
 | --- | --- | --- | --- |
 | Longest side | 60 mm | 40 mm | 60 mm |
 | Mirrored | no | yes | yes |
-| Cutter height | 15 mm | | 8 mm above the plate |
+| Cutter height | 15 mm above the border | | 8 mm above the plate |
 | Line thickness and cutting edge | 0.8 mm | | 0.8 mm |
 | Border | 4 mm wide, 3 mm tall | | 4 mm wide |
 | Fillet | 3 mm | | 3 mm |
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
+| Printer, nozzle, filament | H2D, 0.4 mm, Bambu PLA Basic | same | same |
 
 They are all in `src/options.js`.
 
@@ -62,6 +66,12 @@ import { makeModel, toStl } from './src/index.js';
 const model = makeModel(svgText, { type: 'cutter', x: 70, fillet: 3 });
 const bytes = toStl(model.positions);   // model.notes holds any warnings
 ```
+
+## Printing on a Bambu Lab H2D or P1S
+
+The .3mf file opens in Bambu Studio with the printer, the nozzle, PLA, gyroid infill, Arachne walls and the Textured PEI plate set. Everything else is Bambu Lab's standard profile. It is a project, not a print: the H2D only prints sliced files from a USB drive, and the P1S from a FAT32 microSD card. In Bambu Studio, press **Slice plate**, then **File > Export > Export plate sliced file**, and save it to the drive or card. A sliced file only suits the printer and nozzle it was made for.
+
+`src/bambu-h2d.js` and `src/bambu-p1s.js` hold those settings as Bambu Studio 02.05.00 writes them. To add a printer, add its settings file and a line in `PRINTERS` in `src/bambu.js`. They come from [Bambu Studio](https://github.com/bambulab/BambuStudio), which is under the AGPL-3.0.
 
 ## How drawings are read
 
@@ -78,13 +88,18 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | File | Job |
 | --- | --- |
 | `src/read-svg.js` | SVG text to flattened outlines, with styles and transforms applied. No browser needed. |
+| `src/trace.js` | Turns a picture's brightness into an SVG of filled shapes |
+| `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
 | `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
+| `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |
 | `bin/clay-cutter.js` | Command line tool |
 | `web/controls.js` | Which sliders the page shows, how far they reach, and their hints |
 | `web/app.js` | The page: settings, upload, making and downloading models |
+| `web/inches.js` | Shows mm as inches and turns typed inches into mm |
+| `web/picture.js` | Reads an uploaded image into brightness for `src/trace.js` |
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
 | `web/drawing.js`, `web/model.js` | Flat preview and 3D view |

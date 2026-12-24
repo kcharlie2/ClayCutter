@@ -44,19 +44,27 @@ test('defaults: longest side and mirroring depend on the type', () => {
   assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(max), [60, 40, 60]);
   assert.deepEqual(['cutter', 'stamp', 'cutterstamp'].map(type => normalize({ type }).mirror), [false, true, true]);
   const m = make(circle, { handles: 'none' });
-  assert.equal(m.overall[2], 15); near(slice(m, 1), ring(30, 4), wide); near(slice(m, 14), ring(30, 0.8), wide);
+  assert.equal(m.overall[2], 18); near(slice(m, 1), ring(30, 4), wide); near(slice(m, 14), ring(30, 0.8), wide);
   assert.equal(make(circle, { type: 'stamp' }).overall[2], 7);
   assert.deepEqual(make(ell, { size: 40 }).size.map(n => +n.toFixed(2)), [30, 40]);
 });
 test('px drawings use 96 px to the inch', () => near(makeModel(svg(`<circle r="48" ${line}/>`, ''), {}).size[0], 25.4, 0.05));
 test('mirroring flips left and right only', () => {
-  const side = o => { const p = makeModel(ell, { handles: 'none', ...o }).positions; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 14.9 && p[i] < 0 && p[i + 1] < -30) return true; return false; };
+  const side = o => { const p = makeModel(ell, { handles: 'none', ...o }).positions; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 17.9 && p[i] < 0 && p[i + 1] < -30) return true; return false; };
   assert.equal(side({ mirror: false }), true); assert.equal(side({ mirror: true }), false);
 });
 test('height, line thickness and border are as asked', () => {
   const m = makeModel(circle, { bladeHeight: 20, wall: 1.4, edge: 1.4, borderWidth: 6, borderHeight: 4, fillet: 0, handles: 'none' });
-  assert.equal(m.overall[2], 20);
-  near(slice(m, 1), ring(40, 6), wide); near(slice(m, 5), ring(40, 1.4), wide); near(slice(m, 19), ring(40, 1.4), wide);
+  assert.equal(m.overall[2], 24);
+  near(slice(m, 1), ring(40, 6), wide); near(slice(m, 5), ring(40, 1.4), wide); near(slice(m, 23), ring(40, 1.4), wide);
+});
+test('cutter height is measured from the top of the border, and bars are as tall as the border', () => {
+  for (const borderHeight of [2, 5]) {
+    const m = makeModel(circle, { bladeHeight: 10, borderHeight, fillet: 0, handles: 'cross' }), open = makeModel(circle, { bladeHeight: 10, borderHeight, fillet: 0, handles: 'none' });
+    assert.equal(m.overall[2], borderHeight + 10);
+    assert.ok(slice(m, borderHeight - 0.05) > slice(open, borderHeight - 0.05) + 300); // the bars
+    near(slice(m, borderHeight + 0.05), slice(open, borderHeight + 0.05), 1);
+  }
 });
 test('fillet curves from border to wall', () => {
   const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
@@ -66,12 +74,12 @@ test('fillet and taper are smooth slopes, not steps', () => {
   const m = makeModel(circle, { borderWidth: 7, wall: 1, fillet: 3, handles: 'none' });
   for (let z = 3.05; z < 6; z += 0.11) near(slice(m, z) / ring(40, 1), 1 + 6 * (1 - Math.sqrt(1 - ((6 - z) / 3) ** 2)), 0.1);
   // Between the top of the border and the cutting edge, no surface lies flat.
-  const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 14.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
+  const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 17.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
   assert.equal(flat({}), 0); assert.equal(flat({ wallTaper: 2 }), 0);
 });
 test('taper gets thicker toward the base', () => {
   const m = makeModel(circle, { wallTaper: 2, fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
-  near(t(3.1), 3, 0.15); near(t(11.9), 1, 0.15); near(t(7.5), 2, 0.15);
+  near(t(3.1), 3, 0.15); near(t(14.9), 1, 0.15); near(t(9), 2, 0.15);
   const s = makeModel(circle, { type: 'stamp', stampTaper: 1.5 });
   near(slice(s, 3.01) / ring(40, 1), 3.5, 0.15); near(slice(s, 5.99) / ring(40, 1), 2, 0.05);
 });
@@ -89,6 +97,11 @@ test('cutter stamp: only the outermost boundary reaches full height', () => {
   assert.equal(m.overall[2], 11);
   near(slice(m, 9), ring(40, 1), wide); near(slice(m, 4), ring(40, 1) + ring(15, 2), 1.5 * wide);
 });
+test('cutter stamp: the outer border can be stamped, with the cutter just outside', () => {
+  const m = makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="15" ${line}/>`), { type: 'cutterstamp', edge: 1, fillet: 0, outerBorder: 'stamp', gap: 2 });
+  // The drawing reaches 41 from the middle, then 2 of gap, then a wall 1 thick.
+  near(slice(m, 9), ring(43.5, 1), wide); near(slice(m, 4), ring(43.5, 1) + ring(40, 2) + ring(15, 2), 2 * wide);
+});
 test('reads classes, transforms, use, white knock-outs and hidden parts', () => {
   const r = readSvg(svg(`<style>.a{fill:none;stroke:#333} rect.h{display:none}</style><defs><circle id="d" r="5" class="a"/></defs>
     <rect width="100" height="100" fill="#fff"/><g transform="translate(50 50) scale(4)"><circle class="a" r="10" style="stroke-width:.5"/></g>
@@ -99,9 +112,21 @@ test('reads classes, transforms, use, white knock-outs and hidden parts', () => 
   const m = makeModel(svg('<rect width="100" height="100"/><circle cx="50" cy="50" r="20" fill="white"/>'), { type: 'stamp' });
   near(slice(m, 5), 1e4 - Math.PI * 400, 5);
 });
-test('warns when stamp detail is too fine, and only then', () => {
-  const stamp = x => makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="37" ${line}/><path d="M50 20L70 60H30Z"/>`), { type: 'stamp', x }).notes.join();
-  assert.equal(stamp(82), ''); assert.match(stamp(25), /lines are under/); assert.match(stamp(25), /gaps are under/);
+test('says when something is thinner than the nozzle, and only then', () => {
+  const notes = (art, o) => makeModel(svg(art), o).notes.join(' ');
+  const rings = `<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="37" ${line}/><path d="M50 20L70 60H30Z"/>`;
+  const stamp = (x, nozzle) => notes(rings, { type: 'stamp', x, nozzle });
+  assert.equal(stamp(40, '0.4'), ''); assert.equal(stamp(82, '0.8'), '');
+  assert.match(stamp(40, '0.8'), /^Some gaps/); assert.match(stamp(30, '0.8'), /raised lines .*gaps .* under 0.8 mm/); assert.match(stamp(7, '0.2'), /raised lines .* under 0.2 mm/);
+  const star = '<path d="M50 5L61 39H97L68 60L79 95L50 74L21 95L32 60L3 39H39Z" fill="none" stroke="#000"/>';
+  for (const type of ['cutter', 'cutterstamp']) for (const art of [star, rings]) {
+    const cutter = (edge, nozzle) => notes(art, { type, edge, nozzle, y: 60 });
+    assert.doesNotMatch(cutter(0.4, '0.4') + cutter(0.8, '0.8'), /nozzle/);
+    assert.match(cutter(0.3, '0.4'), /cutting edge.* under 0.4 mm/); assert.match(cutter(0.4, 0.6), /cutting edge.* under 0.6 mm/);
+  }
+  // A thin closed shape keeps its drawn thickness, so scaling it down makes it too thin.
+  const drawn = x => notes('<path fill-rule="evenodd" d="M0 0H100V100H0Z M1 1H99V99H1Z"/>', { x, edge: 1 });
+  assert.doesNotMatch(drawn(60), /nozzle/); assert.match(drawn(30), /under 0.4 mm/);
 });
 test('bad input is explained', () => {
   assert.throws(() => makeModel('nope', {}), /not a readable SVG/);

@@ -1,11 +1,13 @@
 // Pictures that show what each input does. They are drawn from the settings in use,
 // so they change as a slider moves. Pressing "Make 3D model" is not needed.
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
+import { PRINTERS } from '../src/bambu.js';
 import { wallProfile } from '../src/profile.js';
+import { small } from './inches.js';
 
 const W = 360, H = 190;
 const f = n => +n.toFixed(2);
-const mm = n => `${f(n)} mm`;
+const mm = n => `${f(n)} mm / ${small(n)} in`;
 
 // ---------- drawing pieces, in picture units ----------
 const text = (x, y, t, cls = 'name', anchor = 'start') => `<text x="${f(x)}" y="${f(y)}" class="${cls}" text-anchor="${anchor}">${t}</text>`;
@@ -36,8 +38,8 @@ const pointer = (x0, y0, x1, y1) => `<line x1="${x0}" y1="${y0}" x2="${f(x1)}" y
 // ---------- side view, sliced in half ----------
 // `s` holds the settings in mm. Returns the drawing and where things ended up.
 function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9, bar = false, cut = '' } = {}) {
-  const cutter = type === 'cutter', stamp = type === 'stamp', z0 = cutter ? Math.min(s.borderHeight, s.bladeHeight - 1) : s.plateHeight;
-  const relief = stamp ? s.relief : Math.min(s.relief, s.bladeHeight - 0.5), top = cutter ? s.bladeHeight : z0 + (stamp ? relief : s.bladeHeight);
+  const cutter = type === 'cutter', stamp = type === 'stamp', z0 = cutter ? s.borderHeight : s.plateHeight;
+  const relief = stamp ? s.relief : Math.min(s.relief, s.bladeHeight - 0.5), top = z0 + (stamp ? relief : s.bladeHeight);
   const border = Math.max(s.borderWidth, s.wall), d = Math.max(9, border * 0.75 + 2); // the walls stand at -d and d
   const inner = stamp ? 9 : d - s.wall / 2 - s.gap, half = stamp ? 9 + s.plateMargin : d + border / 2; // where the raised drawing and the base end
   const k = Math.min(max, fitH / top, fitW / 2 / half), X = x => cx + x * k, Y = z => bottom - z * k;
@@ -49,7 +51,7 @@ function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9
   let out = '';
   if (!stamp) out += rect(X(-d), Y(top), X(d), Y(cutter ? 0 : z0), 'far');
   if (cutter) {
-    if (bar) out += rect(X(-d), Y(Math.min(s.barHeight, s.bladeHeight - 1)), X(d), Y(0), 'hot');
+    if (bar) out += rect(X(-d), Y(z0), X(d), Y(0), 'solid');
     for (const c of [-d, d]) out += rect(X(c - border / 2), Y(z0), X(c + border / 2), Y(0), 'solid');
   } else out += rect(X(-half), Y(z0), X(half), Y(0), cut === 'plate' ? 'hot' : 'solid');
   // The raised drawing: three lines of it, the outer two reaching as far out as it can.
@@ -97,7 +99,39 @@ const NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
+/** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
+export function growth(type, { fillMode }) {
+  if (type !== 'cutter') return { line: 'get thicker as you scale up', shape: 'get thicker as you scale up' };
+  return { line: 'keep the line thickness you set', shape: { auto: 'thin ones thicken as you scale up', drawn: 'get thicker as you scale up', trace: 'cut around the edge at the line thickness you set' }[fillMode] };
+}
+
+// A drawing on a sheet of paper, for the settings that turn a picture into shapes.
+const sheet = (x, w, inner, cls = 'sheet') => rect(x, 14, x + w, 134, cls) + inner;
+
 const PICTURES = {
+  cutoff: s => ['Your image', 'A bigger number takes in fainter marks, so lines get thicker. Lower it if shadows or smudges come through.',
+    [[14, 'Lower', 0], [190, 'Higher', 1]].map(([x, name, more]) => sheet(x, 156, leaf(x + 60, 74, 1.1) + (more ? leaf(x + 60, 74, 1.1, 1.1, 'edge') : '')
+      + path(`M${x + 112} 44c14 14 14 40 0 58`, more ? 'mark hot-line' : 'mark')) + text(x + 78, 156, name, 'name', 'middle')).join('') + text(180, 180, `Now ${f(s.cutoff ?? 50)}%`, 'value', 'middle')],
+  speck: s => ['Your image', 'Spots and holes smaller than this are left out. The number is a share of the image’s longest side.',
+    sheet(60, 170, leaf(135, 74, 1.2) + [[80, 40, 4], [205, 60, 5], [190, 112, 3], [84, 110, 5]].map(([x, y, r]) => oval(x, y, r, r, 'spot')).join('')) + pointer(250, 60, 211, 60) + label(254, 60, 'Left out', `under ${f(s.speck ?? 0.5)}%`)],
+  swap: s => ['Your image', 'Off: the dark parts are used. On: the light parts are used, for light art on a dark background.',
+    choices([[false, 'Off: dark parts'], [true, 'On: light parts']], !!s.swap, (on, cx) => rect(cx - 56, 26, cx + 56, 138, on ? 'solid' : 'sheet') + leaf(cx, 82, 1.1, 1.1, 'hot'))],
+  even: s => ['Your image', 'For a photo of a drawing on paper. It removes shadows and uneven light, but can hollow out large dark areas.',
+    choices([[false, 'Off'], [true, 'On: shadow removed']], !!s.even, (on, cx) => rect(cx - 56, 26, cx + 56, 138, 'sheet') + (on ? '' : poly([[cx + 56, 26], [cx + 56, 138], [cx - 30, 138]], 'hot soft')) + leaf(cx, 82, 1.1))],
+  kinds(s, type) {
+    const cutter = type === 'cutter', trace = cutter && s.fillMode === 'trace';
+    const pair = (x, cls, name, grows) => oval(x + 24, 78, 18, 14, cls, 'stroke-width="5"') + arrow(x + 52, 78, x + 72, 78, end) + oval(x + 122, 78, 36, 28, cls, `stroke-width="${grows ? 10 : 5}"`)
+      + text(x + 84, 142, name, 'name', 'middle') + text(x + 84, 160, grows ? 'Twice as thick at 2×' : 'Same thickness at 2×', 'sub', 'middle');
+    const edges = x => [[24, 18, 14, 2.5], [122, 36, 28, 5]].map(([dx, rx, ry, h]) => oval(x + dx, 78, rx + h, ry + h, 'filled', 'stroke-width="3"') + oval(x + dx, 78, rx - h, ry - h, 'filled', 'stroke-width="3"')).join('') + arrow(x + 53, 78, x + 72, 78, end)
+      + text(x + 84, 142, 'Filled shape', 'name', 'middle') + text(x + 84, 160, 'Its edges are cut', 'sub', 'middle');
+    return [TOP, !cutter ? `Drawn lines and filled shapes both get thicker as you scale up.${type === 'cutterstamp' ? ' The outer cutter keeps the line thickness you set.' : ''}`
+      : trace ? 'Everything is cut at the line thickness you set. A filled shape is cut around its edge, even a thin one.'
+        : `A drawn line (a stroke) keeps the line thickness you set. ${s.fillMode === 'drawn' ? 'A filled shape (a closed path)' : 'A thin filled shape (a closed path)'} is the wall itself, so it gets thicker with the drawing.${s.fillMode === 'auto' ? ' A solid one is cut around its edge.' : ''}`,
+    pair(6, 'drawn', 'Drawn line', !cutter) + (trace ? edges(186) : pair(186, 'filled', 'Filled shape', true))];
+  },
+  lines: () => [TOP, 'Only the lines in use go into the 3D model. Lines you leave out show dashed, and clicking one again brings it back. The others keep their size.',
+    oval(130, 92, 100, 68, 'line', 'stroke-width="6"') + oval(95, 92, 22, 32, 'line', 'stroke-width="6"') + oval(165, 92, 22, 32, 'dash')
+      + path('M186 104l0 26l7 -6l5 12l6 -3l-5 -11l9 -1z', 'hot') + pointer(252, 60, 187, 86) + label(256, 60, 'Left out') + pointer(252, 24, 196, 40) + label(256, 24, 'In use')],
   x: () => [TOP, 'A bigger number makes it wider.', leaf(165, 82, 1.4) + wide(158, 165 - 27 * 1.4, 165 + 31 * 1.4, 140, 'Width', '', [165, 172, 'middle'])],
   y: () => [TOP, 'A bigger number makes it taller.', leaf(150, 95, 1.6) + tall(222, 95 - 64, 95 + 64, 200, 'Height', '')],
   lock: s => [TOP, s.lock ? 'On: width and height change together, so the drawing keeps its shape.' : 'Off: width and height change on their own, so the drawing can stretch.',
@@ -107,16 +141,16 @@ const PICTURES = {
     choices([[false, 'Off: as drawn'], [true, 'On: flipped']], s.mirror, (on, cx) => leaf(cx, 82, on ? -1.35 : 1.35, 1.35))],
 
   bladeHeight(s, type) {
-    const v = side(type, s), from = type === 'cutter' ? 0 : v.z0;
-    return [NOTE, type === 'cutter' ? 'A bigger number makes the wall taller. The border stays the same.' : 'A bigger number makes the outer cutter stand taller above the plate. The stamp stays the same.',
-      v.out + tall(v.right + 22, v.Y(v.top), v.Y(from), v.X(v.d) + 8, 'Cutter height', mm(s.bladeHeight))];
+    const v = side(type, s);
+    return [NOTE, type === 'cutter' ? 'Measured from the top of the border. A bigger number makes the wall taller, and the border stays the same.' : 'Measured from the top of the plate. A bigger number makes the outer cutter taller, and the stamp stays the same.',
+      v.out + tall(v.right + 22, v.Y(v.top), v.Y(v.z0), v.X(v.d) + 8, 'Cutter height', mm(s.bladeHeight))];
   },
   wall: (s, type) => [NOTE, 'A bigger number makes the wall thicker.' + (type === 'cutter' ? ' Thin closed shapes keep the thickness they were drawn with.' : ''),
     closeUp(type, { ...s, wallTaper: 0 }, ({ X, Y, low }) => wide(Y(low) - 14, X(-s.wall / 2), X(s.wall / 2), Y(low), 'Line thickness', mm(s.wall)))],
   edge: (s, type) => [NOTE, 'The thickness of the very tip that cuts. A number below the line thickness makes a finer edge.',
     closeUp(type, s, ({ X, Y, w, top }) => wide(Y(top) - 12, X(-w(top) / 2), X(w(top) / 2), Y(top), 'Cutting edge', mm(Math.min(s.edge, s.wall))))],
   edgeHeight: (s, type) => [NOTE, 'How far below the tip the wall starts to get thinner. A bigger number makes a longer, gentler edge.',
-    closeUp(type, s, ({ X, Y, top }) => { const h = Math.min(s.edgeHeight, (top - (type === 'cutter' ? Math.min(s.borderHeight, s.bladeHeight - 1) : s.plateHeight)) * 0.6); return tall(X(s.wall / 2) + 18, Y(top), Y(top - h), X(s.wall / 2) + 3, 'Thins over', mm(h)); })],
+    closeUp(type, s, ({ X, Y, top }) => { const h = Math.min(s.edgeHeight, s.bladeHeight * 0.6); return tall(X(s.wall / 2) + 18, Y(top), Y(top - h), X(s.wall / 2) + 3, 'Thins over', mm(h)); })],
   wallTaper(given, type) {
     const [s, off] = example(given, 'wallTaper', 1.5), v = side(type, { ...s, fillet: 0 }), w = v.prof.width(v.z0), y = v.Y(v.z0) - 6;
     const straight = [-v.d, v.d].map(c => `M${f(v.X(c - s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}M${f(v.X(c + s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}`).join('');
@@ -137,8 +171,9 @@ const PICTURES = {
       v.out + wide(v.Y(0) + 14, v.X(v.d - v.border / 2), v.X(v.d + v.border / 2), v.Y(0), 'Border width', mm(s.borderWidth), [v.X(v.d + v.border / 2) + 26, v.Y(0) + 14, 'start'])];
   },
   borderHeight(s, type) {
-    const v = side(type, s);
-    return [NOTE, 'A bigger number makes the thick foot at the bottom taller. The whole cutter stays the same height.', v.out + tall(v.right + 16, v.Y(v.z0), v.Y(0), v.right + 3, 'Border height', mm(v.z0))];
+    const bar = s.handles !== 'none', v = side(type, s, { bar });
+    return [NOTE + (bar ? ', along a bar' : ''), `A bigger number makes the thick foot at the bottom taller${bar ? ', and the bars with it' : ''}. The wall on top stays the same, so the whole cutter gets taller.`,
+      v.out + tall(v.right + 16, v.Y(v.z0), v.Y(0), v.right + 3, 'Border height', mm(v.z0))];
   },
   fillet(given, type) {
     const [s, off] = example(given, 'fillet', 3), v = side(type, s), r = Math.min(s.fillet, (v.prof.levels.find((z, i, a) => i && v.prof.width(z) <= s.wall + 0.001) ?? v.top) - v.z0);
@@ -150,10 +185,6 @@ const PICTURES = {
     const b = Math.min(s.barWidth * 2.6, 60);
     return [TOP, 'A bigger number makes the bars wider and stiffer.', above(s.handles === 'none' ? 'cross' : s.handles, { cx: 130, cy: 104, rx: 92, ry: 68, bar: b, gap: Math.max(s.barSpacing, s.barWidth * 1.5) * 2.6 })
       + wide(22, 130 - b / 2, 130 + b / 2, 36, 'Bar width', mm(s.barWidth), [Math.max(130 + b / 2 + 26, 170), 22, 'start'])];
-  },
-  barHeight(s) {
-    const v = side('cutter', s, { bar: true }), h = Math.min(s.barHeight, s.bladeHeight - 1);
-    return [NOTE + ', along a bar', 'A bigger number makes the bars taller and stiffer.', v.out + tall(v.right + 16, v.Y(h), v.Y(0), v.right + 3, 'Bar height', mm(h))];
   },
   barSpacing(s) {
     const real = Math.max(s.barSpacing, s.barWidth * 1.5), k = Math.min(2.6, 80 / real), g = real * k;
@@ -175,7 +206,7 @@ const PICTURES = {
     const v = side(type, s, { cut: 'plate', max: type === 'stamp' ? 11 : 9 });
     return [NOTE, 'A bigger number makes the plate behind the drawing thicker and stiffer.', v.out + tall(v.right + 18, v.Y(v.z0), v.Y(0), v.right + 3, 'Plate thickness', mm(s.plateHeight))];
   },
-  plate: s => [TOP, 'The shape of the plate behind the drawing.', choices([['follow', 'Follows it'], ['rect', 'Rectangle'], ['round', 'Round']], s.plate, (id, cx, on) => {
+  plate: s => [TOP, 'The shape of the plate behind the drawing. Plate margin adds extra space around it.', choices([['follow', 'Follows it'], ['rect', 'Bounding box'], ['round', 'Round']], s.plate, (id, cx, on) => {
     const cls = on ? 'hot' : 'far';
     return (id === 'follow' ? `<g transform="translate(${cx} 84)">${`<path d="${LEAF}" class="${cls} fat"/>`}</g>` : id === 'rect' ? rect(cx - 36, 34, cx + 40, 134, cls) : oval(cx, 84, 54, 54, cls)) + leaf(cx, 84, 1);
   })],
@@ -183,15 +214,30 @@ const PICTURES = {
     const v = side('stamp', s, { max: 11, bottom: 130, fitH: 100 });
     return [NOTE, 'How far the plate sticks out past the drawing. A bigger number makes a bigger plate.', v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
   },
+  outerBorder: s => [TOP, { cut: 'The outermost line of the drawing is the cutter, and what is inside it is stamped.', stamp: 'The outermost line is stamped too, so it leaves a border in the clay. The cutter goes just outside it, at the gap you set.' }[s.outerBorder],
+    choices([['cut', 'It is the cutter'], ['stamp', 'Stamped, cut outside']], s.outerBorder, (id, cx, on) => {
+      const cutter = (rx, ry) => oval(cx, 82, rx, ry, 'line', `stroke-width="4"${on ? ' style="stroke:var(--cobalt)"' : ''}`);
+      return (id === 'cut' ? cutter(56, 46) : cutter(66, 56) + oval(cx, 82, 56, 46, 'drawn', 'stroke-width="6" style="stroke:var(--soft)"')) + leaf(cx, 82, 0.75);
+    })],
   gap(s) {
     const v = side('cutterstamp', s, { bottom: 158, fitH: 116 }), y = v.Y(v.z0 + v.relief) - 8, x1 = v.X(v.d - s.wall / 2), x0 = v.X(v.inner);
-    return [NOTE, 'The space between the outer cutter and the raised drawing inside it.', v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
+    return [NOTE, `The space between the outer cutter and the raised drawing inside it.${s.outerBorder === 'stamp' ? ' A bigger number moves the cutter outward and leaves more plain clay around the drawing.' : ''}`, v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
   },
-  space(given) {
-    const [s, off] = example(given, 'space', 3), k = Math.min(6, 34 / (s.space + s.gap)), far = (s.space + s.gap) * k, rx = 58, ry = 38, cx = 125, cy = 92;
-    return [TOP, 'Moves the cutter outward to leave a rim of plain clay around the drawing. The gap is added to it. At 0, the drawing’s own outline is the cutter.' + off,
-      oval(cx, cy, rx, ry, 'solid') + oval(cx, cy, rx + far, ry + far, 'line', 'stroke-width="5"') + wide(cy, cx + rx, cx + rx + s.space * k, cy, 'Space', mm(s.space), [cx + rx + far + 26, cy, 'start'])];
+  printer: s => [TOP, 'The Bambu Studio file is made for this printer, with its bed size and speeds. The model and the STL stay the same.',
+    choices([['h2d', 'H2D: 350 × 320 mm'], ['p1s', 'P1S: 256 × 256 mm']], s.printer, (id, cx, on) => {
+      const [w, h] = PRINTERS[id].bed.map(v => v * 0.32);
+      return rect(cx - w / 2, 136 - h, cx + w / 2, 136, on ? 'hot' : 'far') + oval(cx, 136 - h / 2, 10, 10, 'line', 'stroke-width="3" style="stroke:var(--bg)"');
+    })],
+  nozzle(s, type) {
+    // The nozzle above the finest wall, both at the same scale.
+    const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(type === 'stamp' ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;
+    const half = side => poly([[r, y], [r, 50], [r + 16, 30], [r + 16, 10], [78, 10], [78, 48], [r + 20, y]].map(([dx, dy]) => [cx + side * dx, dy]), 'solid');
+    return [NOTE, 'The hole in the printer’s nozzle that plastic comes out of. A wall thinner than the hole may not print, and a line appears under this input when your model has one. The Bambu Studio file is set up for this size.',
+      half(-1) + half(1) + rect(cx - r, 50, cx + r, y, 'hot') + rect(cx - w, 100, cx + w, 180, 'solid') + text(cx + w + 12, 160, type === 'stamp' ? 'A raised line' : 'Tip of the wall', 'sub')
+        + pointer(238, 70, cx + r - 3, 70) + label(242, 70, 'Nozzle size', mm(n))];
   },
+  filament: s => ['Spools from the side', 'The Bambu Studio file uses the temperatures and speeds for this filament. The model and the STL stay the same.',
+    choices([['bambu', 'Bambu PLA Basic'], ['generic', 'Generic PLA']], s.filament, (id, cx, on) => oval(cx, 82, 52, 52, 'far') + oval(cx, 82, 30, 30, 'line', `stroke-width="24"${on ? ' style="stroke:var(--cobalt)"' : ''}`) + oval(cx, 82, 9, 9, 'sheet'))],
 };
 
 // ---------- one picture for each type, naming its main inputs ----------
@@ -200,7 +246,7 @@ const OVERVIEW = {
   cutter() {
     const v = side('cutter', plain('cutter'), { cx: 162, bottom: 148, fitH: 126, max: 7.4 }), { X, Y, d } = v;
     return ['Every line of the drawing becomes a thin wall that cuts.', v.out
-      + tall(v.right + 18, Y(v.top), Y(0), X(d) + 8, 'Cutter height') + pointer(74, 22, X(-d) - 3, Y(v.top)) + text(4, 27, 'Cutting edge')
+      + tall(v.right + 18, Y(v.top), Y(v.z0), X(d) + 8, 'Cutter height') + pointer(74, 22, X(-d) - 3, Y(v.top)) + text(4, 27, 'Cutting edge')
       + pointer(88, 66, X(-d) - 3, Y(9)) + text(4, 71, 'Thickness') + pointer(44, 100, X(-d) - 6, Y(4.2)) + text(4, 105, 'Fillet')
       + tall(v.left - 10, Y(3), Y(0), v.left - 3, 'Border', '', -1) + wide(162, X(d - 2), X(d + 2), Y(0), 'Border width', '', [X(d - 2) - 10, 172, 'end'])];
   },
@@ -218,7 +264,7 @@ const OVERVIEW = {
   },
 };
 
-const NAMES = { x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */

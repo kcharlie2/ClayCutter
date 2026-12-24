@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Clay cutter maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Turn an SVG drawing into a 3D-printable clay cutter, stamp or cutter stamp.">
+<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp or cutter stamp.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -12,7 +12,8 @@
 <header><h1>Clay cutter maker</h1></header>
 
 <section id="drawing" aria-label="Drawing preview">
-  <svg id="flat" role="img" aria-label="Your drawing at its finished size"></svg>
+  <svg id="flat" tabindex="0" role="group" aria-label="Your drawing at its finished size. Arrow keys go through its lines, and Space leaves one out or brings it back."></svg>
+  <p id="flat-status" role="status" class="unseen"></p>
   <p class="caption" id="caption"></p>
 </section>
 
@@ -21,10 +22,28 @@
     <fieldset>
       <legend>Drawing</legend>
       <div class="files">
-        <label class="btn main">Upload SVG<input type="file" id="file" accept=".svg,image/svg+xml"></label>
+        <label class="btn main">Upload SVG or image<input type="file" id="file" accept=".svg,image/*"></label>
         <select id="example" aria-label="Open an example"><option value="">Examples</option></select>
       </div>
       <p class="hint" id="name"></p>
+      <div id="tracing" hidden>
+        <p class="hint">The image was turned into filled shapes.</p>
+        <div class="field one" data-field="cutoff"><label for="cutoff">Darkness cutoff</label><output for="cutoff"></output><input type="range" id="cutoff" min="1" max="99" step="1"></div>
+        <div class="field one" data-field="speck"><label for="speck">Ignore spots smaller than</label><output for="speck"></output><input type="range" id="speck" min="0" max="10" step="0.1"></div>
+        <div class="check" data-field="swap"><label for="swap">Swap dark and light</label><input type="checkbox" id="swap"></div>
+        <div class="check" data-field="even"><label for="even">Even out shadows</label><input type="checkbox" id="even"></div>
+      </div>
+      <div class="field" data-field="kinds" hidden>
+        <ul class="kinds">
+          <li id="kind-line"><span><b></b> <span></span></span></li>
+          <li id="kind-shape" class="shape"><span><b></b> <span></span></span></li>
+        </ul>
+      </div>
+      <div class="field" data-field="lines" hidden>
+        <p id="lines-count"></p>
+        <p class="hint">Click a line in the preview to leave it out or bring it back.</p>
+        <div class="files"><button type="button" id="use-all">Use all</button><button type="button" id="use-none">Use none</button></div>
+      </div>
       <p class="note" id="problem" role="alert" hidden></p>
     </fieldset>
     <fieldset>
@@ -57,7 +76,16 @@
   <p id="empty">Your 3D model will show here.</p>
   <div id="result" hidden>
     <div role="status"><p id="dims"></p><p id="state"></p><ul id="notes"></ul></div>
-    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button></div>
+    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button><button type="button" id="save-bambu">Download for Bambu</button></div>
+    <details id="usb"><summary>Print from a <span data-print="disk"></span> on the Bambu <span data-print="name"></span></summary>
+      <ol>
+        <li>Open the Bambu <span data-print="name"></span> file in Bambu Studio. The printer, nozzle, PLA, gyroid infill and Arachne walls are already set.</li>
+        <li>Press <b>Slice plate</b>.</li>
+        <li>Choose <b>File &gt; Export &gt; Export plate sliced file</b> and save it to the <span data-print="disk"></span><span data-print="where"></span>.</li>
+        <li>Put it in the printer and pick the file on its screen.</li>
+      </ol>
+      <p>The printer can't read the STL or the Bambu <span data-print="name"></span> file directly. It needs the sliced file, which ends in .gcode.3mf.</p>
+    </details>
   </div>
 </section>
 <div id="guide" role="tooltip" hidden>

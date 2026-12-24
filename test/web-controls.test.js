@@ -15,14 +15,14 @@ test('the website has a control for every setting', () => {
 });
 
 test('every input has a picture that can be drawn at any setting', () => {
-  const sizes = ['x', 'y', 'lock', 'scale', 'mirror'];
+  const sizes = ['cutoff', 'speck', 'swap', 'even', 'kinds', 'lines', 'x', 'y', 'lock', 'scale', 'mirror'];
   for (const type of TYPES) {
     const normal = { lock: true, mirror: false, ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
     const own = Object.keys(OPTIONS).filter(id => OPTIONS[id].types.includes(type));
     assert.ok(guide('', type, normal).svg.length > 500);
     for (const id of [...sizes, ...own]) {
       assert.ok(hasPicture(id), id);
-      const { value, min, choices } = OPTIONS[id] ?? {};
+      const { value, min, choices } = OPTIONS[id] ?? { cutoff: { choices: [1, 50, 99] }, speck: { choices: [0, 0.5, 10] } }[id] ?? {};
       for (const v of choices ?? (typeof value === 'number' ? [value, min, 40, 500, NaN, ''] : [true, false])) {
         const g = guide(id, type, { ...normal, [id]: v });
         assert.ok(g.title && g.sentence, id);
