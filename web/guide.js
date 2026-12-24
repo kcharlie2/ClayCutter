@@ -198,7 +198,7 @@ const PICTURES = {
 const plain = type => Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)]));
 const OVERVIEW = {
   cutter() {
-    const v = side('cutter', plain('cutter'), { cx: 168, bottom: 148, fitH: 126, max: 7.6 }), { X, Y, d } = v;
+    const v = side('cutter', plain('cutter'), { cx: 162, bottom: 148, fitH: 126, max: 7.4 }), { X, Y, d } = v;
     return ['Every line of the drawing becomes a thin wall that cuts.', v.out
       + tall(v.right + 18, Y(v.top), Y(0), X(d) + 8, 'Cutter height') + pointer(74, 22, X(-d) - 3, Y(v.top)) + text(4, 27, 'Cutting edge')
       + pointer(88, 66, X(-d) - 3, Y(9)) + text(4, 71, 'Thickness') + pointer(44, 100, X(-d) - 6, Y(4.2)) + text(4, 105, 'Fillet')
