@@ -227,7 +227,7 @@ async function open(source, name) {
 function show(read, name, at) {
   // tracing: the settings that turned a picture into this drawing, or null for an SVG
   drawing = { name, at, full: read.sizes, sizes: read.sizes, items: read.items, pieces: read.pieces, on: read.pieces.map(() => true), empty: false, ready: null, tracing: read.tracing };
-  model = null; view?.clear();
+  model = null; view?.clear(); $('key').hidden = true;
   preview.setDrawing(read.items, read.pieces);
   TYPES.forEach(fitSize);
   $('name').textContent = name;
@@ -303,8 +303,10 @@ async function make() {
     if (!view) notes.push('This browser has 3D graphics turned off, so the model cannot be shown. The download still works.');
     model = { ...m, notes, name: from.name, type: o.type, parts: o.trayParts, key };
     const shape = [from.at, o.type, ...m.overall.map(Math.round)].join();
-    view?.show(m.positions, m.overall, shape !== framed, o.type === 'tray'); // keep the angle while only details change
+    view?.show(m.positions, m.overall, shape !== framed, m.faces); // keep the angle while only details change
     framed = shape;
+    $('key').hidden = !view || !m.faces;
+    for (const e of $('key').children) e.hidden = !m.faces?.includes(+e.dataset.part);
     if (matchMedia('(max-width: 760px)').matches) $('model').scrollIntoView();
   } catch (e) { if (from === drawing) problem(e.message); } finally { busy = false; showState(); }
 }

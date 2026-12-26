@@ -6,6 +6,7 @@
   --line: light-dark(#c9cddd, #3a4060); --grid: light-dark(#e3e7f5, #20263c);
   --shape: light-dark(#c8500a, #ff9f5a); /* filled shapes; drawn lines are in --ink */
   --cobalt: light-dark(#2342c7, #8fa4ff); --on-cobalt: light-dark(#fff, #10131f);
+  --part-1: #7fd4c1; --part-2: #f4f2ec; --part-3: #ffa94d; /* a tray in the 3D view: flat bottom, ring, design */
   --stage: light-dark(#2342c7, #182a80); --note: light-dark(#e6ebff, #232b4d);
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -57,6 +58,9 @@ p { margin: 0; }
 #model.stale #stage { opacity: .45; }
 #empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; pointer-events: none; }
 #result { padding: 12px 18px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+#key { position: absolute; left: 18px; top: 16px; margin: 0; padding: 0; list-style: none; font-size: 15px; pointer-events: none; }
+#key li::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 4px; vertical-align: -2px; background: var(--dot); }
+#key [data-part='1'] { --dot: var(--part-1); } #key [data-part='2'] { --dot: var(--part-2); } #key [data-part='3'] { --dot: var(--part-3); }
 #dims { font-size: 18px; font-weight: 700; } #dims span { display: block; font-size: 16px; font-weight: 500; } #state, #notes { font-size: 14px; }
 #notes { margin: 6px 0 0; padding-left: 18px; max-width: 60ch; } #notes:empty { display: none; }
 #view { background: none; color: #fff; border-color: #ffffff90; }
