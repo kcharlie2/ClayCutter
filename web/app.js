@@ -13,12 +13,15 @@ import { createModelView } from './model.js';
 const $ = id => document.getElementById(id);
 const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 'default' });
 // Examples that show a setting off open with it on.
-const SHOWS = { '../examples/10-stamped-border.svg': { type: 'cutterstamp', outerBorder: 'stamp' } };
+const SHOWS = {
+  '../examples/10-stamped-border.svg': { type: 'cutterstamp', outerBorder: 'stamp' },
+  '../examples/11-snowflake-tray.svg': { type: 'tray', trayShape: 'outline', trayDesign: 'raised', scallops: true },
+};
 const FIRST = '../examples/06-flower.svg';
 const STORE = 'clay-cutter-maker';
 
 // ---------- controls ----------
-const slider = (id, label, unit, [min, max, step], hint) => `<div class="field" data-field="${id}"><label for="${id}">${label}</label>
+const slider = (id, label, unit, [min, max, step], hint) => `<div class="field${unit === 'mm' ? '' : ' alone'}" data-field="${id}"><label for="${id}">${label}</label>
   <span class="num"><input type="number" id="${id}" min="${min}" step="any" inputmode="decimal"${unit === 'mm' ? ` aria-label="${label}, mm"` : ''}><i>${unit}</i></span>${unit === 'mm' ? `
   <span class="num"><input type="number" data-inch="${id}" min="${min / INCH}" step="any" inputmode="decimal" aria-label="${label}, inches"><i>in</i></span>` : ''}
   <input type="range" data-id="${id}" min="${min}" max="${max}" step="${step}" aria-label="${label}, slider">${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
@@ -27,9 +30,9 @@ const check = (id, label) => `<div class="check" data-field="${id}"><label for="
 $('sizes').innerHTML = slider('x', 'Width (X)', 'mm', [1, 200, 0.5]) + slider('y', 'Height (Y)', 'mm', [1, 200, 0.5]) + check('lock', 'Keep proportions')
   + slider('scale', 'Scale', '×', [0.05, 5, 0.05], '<span id="natural"></span>');
 $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend>${Object.entries(fields).map(([id, kind]) => {
-  const { label, min } = OPTIONS[id];
+  const { label, min, unit = 'mm' } = OPTIONS[id];
   if (!kind) return check(id, label);
-  if (Array.isArray(kind)) return slider(id, label, 'mm', [min, ...kind]);
+  if (Array.isArray(kind)) return slider(id, label, unit, [min, ...kind]) + (id === 'scallopCount' ? slider('scallopSpacing', 'Spacing', 'mm', [2, 60, 0.5]) : '');
   return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>${id === 'nozzle' ? '<p class="hint" id="thin" role="status"></p>' : ''}</div>`;
 }).join('')}</fieldset>`).join('');
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
@@ -51,7 +54,7 @@ function restore() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
     if (TYPES.includes(d.type)) type = d.type;
-    for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t][k] === typeof all[t][k]) all[t][k] = d.all[t][k];
+    for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t]?.[k] === typeof all[t][k]) all[t][k] = d.all[t][k];
     const { space } = d.all.cutterstamp; // from when this was a setting of its own
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
@@ -83,7 +86,16 @@ const keyOf = o => JSON.stringify([drawing.name, drawing.at, drawing.on.map(Numb
 // The printer's settings leave the model as it is, so changing one does not make it outdated.
 const modelKey = o => keyOf({ ...o, ...Object.fromEntries(PRINTER.map(id => [id, 0])) });
 
+// How long a tray's edge is before scallops, in mm. The number of scallops is what is kept; the spacing follows from it.
+let long = 0;
+const spacing = () => long / all[type].scallopCount;
 function change(id, value) {
+  if (id === 'scallopCount') value = Math.round(value);
+  if (id === 'scallopSpacing') {
+    const { min, max } = OPTIONS.scallopCount;
+    if (!(value > 0 && long > 0)) return;
+    id = 'scallopCount'; value = Math.min(Math.max(Math.round(long / value), min), max);
+  }
   const s = all[type], n = drawing?.sizes[type].natural;
   if (id === 'type') type = value;
   else {
@@ -103,26 +115,27 @@ function change(id, value) {
 }
 
 // ---------- page ----------
-const popup = createPopup($('form'), () => ({ type, settings: { ...all[type], ...drawing?.tracing } }));
+const popup = createPopup($('form'), () => ({ type, settings: { ...all[type], scallopSpacing: spacing(), ...drawing?.tracing } }));
 const roundFor = id => (id === 'x' || id === 'y' ? tenths : small);
 const row = (sizes, unit) => `${sizes.map(n => (unit === 'in' ? tenths(n) : +n.toFixed(1))).join(' × ')} ${unit}`;
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
   for (const [name, value] of [['type', type], ['sizing', s.sizing]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
-  for (const id of ['x', 'y', 'scale', 'lock', 'mirror', ...Object.keys(OPTIONS)]) {
+  const shows = { ...s, scallopSpacing: spacing() };
+  for (const id of ['x', 'y', 'scale', 'lock', 'mirror', 'scallopSpacing', ...Object.keys(OPTIONS)]) {
     const e = $(id);
     if (e.type === 'checkbox') { e.checked = s[id]; continue; }
-    if (e !== document.activeElement) e.value = (id === 'x' || id === 'y') && s.lock && id !== s.axis && s[id] ? +s[id].toFixed(1) : tidy(s[id]);
+    if (e !== document.activeElement) e.value = (id === 'x' || id === 'y') && s.lock && id !== s.axis && s[id] ? +s[id].toFixed(1) : tidy(shows[id]);
     const inch = document.querySelector(`[data-inch=${id}]`);
-    if (inch && inch !== document.activeElement) inch.value = boxed(+s[id], roundFor(id));
+    if (inch && inch !== document.activeElement) inch.value = boxed(+shows[id], roundFor(id));
     const range = document.querySelector(`[data-id=${id}]`);
-    if (range && range !== document.activeElement) range.value = s[id];
+    if (range && range !== document.activeElement) range.value = shows[id];
   }
   for (const f of document.querySelectorAll('[data-field]')) {
     const id = f.dataset.field;
     if (TRACING.includes(id)) continue; // shown together, below
-    f.hidden = id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    f.hidden = id === 'scallopSpacing' ? type !== 'tray' || !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   const name = PRINTERS[s.printer].name, print = { name, ...{ h2d: { disk: 'USB drive', where: ' (FAT32 or exFAT)' }, p1s: { disk: 'microSD card', where: ' (FAT32), not inside a folder' } }[s.printer] };
@@ -130,7 +143,7 @@ function render() {
   for (const e of document.querySelectorAll('[data-print]')) e.textContent = print[e.dataset.print];
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
-    : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
+    : type === 'tray' ? 'Off: the model matches your drawing, so the clay comes out flipped when the design faces down.' : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
   renderTracing();
   if (drawing) {
     $('natural').textContent = `At 1× this drawing is ${row(drawing.sizes[type].natural, 'mm')} (${row(drawing.sizes[type].natural, 'in')}).`;
@@ -156,9 +169,13 @@ function checkWalls() {
   if (key === checked) return;
   checked = key;
   clearTimeout(checking);
-  const say = text => { if (key !== checked) return; thin = text; $('thin').textContent = text; showState(); };
-  if (!o) return say('');
-  checking = setTimeout(() => ask('check', { options: o }).then(say, () => say('')), 150);
+  const say = found => {
+    if (key !== checked) return;
+    thin = found.thin; $('thin').textContent = thin;
+    if (type === 'tray' && found.long !== long) { long = found.long; render(); } else showState();
+  }, nothing = { thin: '', long: 0 };
+  if (!o) return say(nothing);
+  checking = setTimeout(() => ask('check', { options: o }).then(say, () => say(nothing)), 150);
 }
 function drawFlat() {
   if (!drawing) return;
@@ -180,7 +197,7 @@ function showState() {
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = $('save-bambu').disabled = !current;
   if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
-  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size includes the ${model.type === 'stamp' ? 'plate' : 'border'}.` : 'Settings have changed. Update the model to download it.';
+  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out' }[model.type] ?? 'includes the border'}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
 
@@ -284,9 +301,9 @@ async function make() {
     $('dims').replaceChildren(row(m.overall, 'mm'), Object.assign(document.createElement('span'), { textContent: row(m.overall, 'in') }));
     const notes = [...m.notes];
     if (!view) notes.push('This browser has 3D graphics turned off, so the model cannot be shown. The download still works.');
-    model = { ...m, notes, name: from.name, type: o.type, key };
+    model = { ...m, notes, name: from.name, type: o.type, parts: o.trayParts, key };
     const shape = [from.at, o.type, ...m.overall.map(Math.round)].join();
-    view?.show(m.positions, m.overall, shape !== framed); // keep the angle while only details change
+    view?.show(m.positions, m.overall, shape !== framed, o.type === 'tray'); // keep the angle while only details change
     framed = shape;
     if (matchMedia('(max-width: 760px)').matches) $('model').scrollIntoView();
   } catch (e) { if (from === drawing) problem(e.message); } finally { busy = false; showState(); }
@@ -297,7 +314,7 @@ $('form').addEventListener('submit', e => { e.preventDefault(); make(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const inch = t.dataset.inch, id = inch || t.dataset.id || (t.type === 'radio' ? t.name : t.id);
   if (TRACING.includes(id)) return changeTracing(id, t.type === 'checkbox' ? t.checked : +t.value);
-  if (id !== 'type' && !(id in all[type])) return;
+  if (id !== 'type' && id !== 'scallopSpacing' && !(id in all[type])) return;
   change(id, t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.type === 'number' ? (t.value === '' ? NaN : inch ? toMm(+t.value) : +t.value) : t.value);
 });
 // Up and down in an inch box: a whole inch at a time would be far too much.
@@ -318,7 +335,7 @@ $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawi
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
 function download(bytes, mime, ending) {
-  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp' }[model.type];
+  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
   const a = Object.assign(document.createElement('a'), {
     href: URL.createObjectURL(new Blob([bytes], { type: mime })),
     download: `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`,
@@ -334,7 +351,7 @@ $('save-bambu').addEventListener('click', async () => {
     const bytes = await toBambu(from, { printer, nozzle, filament, name: from.name });
     if (from === model) download(bytes, 'model/3mf', `-${PRINTERS[printer].name}-${nozzle}-nozzle.3mf`);
     $('usb').open = true;
-  } catch (e) { problem(e.message); }
+  } catch (e) { problem(e.message + (from.type === 'tray' && !['one', 'two'].includes(from.parts) && /too big/.test(e.message) ? ' Choose one part at a time under Parts to make.' : '')); }
 });
 let depth = 0;
 const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.body.classList.toggle('drag', depth > 0); };

@@ -1,10 +1,11 @@
 # Clay cutters
 
-Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, or cutter stamp (STL, in mm).
+Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, cutter stamp, or pair of plates for shaping a tray (STL, in mm).
 
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
 - **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
+- **tray**: two flat plates for a tray with an angled edge. Part 1 is the flat bottom, and part 2 fits around it with a small gap and reaches out by an offset. Cut the clay around both, put it on foam, lift part 2 off and push part 1 down: the foam turns the edge up. Part 1 can carry a design that comes out raised or sunken, and part 2 can have a scalloped edge.
 
 ## Website
 
@@ -41,6 +42,10 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
 | Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
+| Shape a tray | `--type tray --tray-rim 15` sets the offset for the angled edge, and `--tray-gap 0.3` the gap between the parts. `--tray-shape round\|rect --tray-margin 10` goes around the drawing instead of using its outermost line |
+| Put a design in a tray | `--tray-design raised\|sunken`, `--tray-depth 2` |
+| Scallop the edge of a tray | `--scallops --scallop-count 16 --scallop-puff 60` |
+| Choose which parts of a tray to make | `--tray-parts beside\|nested\|one\|two` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
@@ -56,6 +61,8 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
 | Printer, nozzle, filament | H2D, 0.4 mm, Bambu PLA Basic | same | same |
+
+A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design or scallops.
 
 They are all in `src/options.js`.
 
@@ -79,9 +86,10 @@ The .3mf file opens in Bambu Studio with the printer, the nozzle, PLA, gyroid in
 - **Thin closed shapes** (lines that were expanded to outlines) are used as the wall, so their drawn thickness stays. The tool says so when it happens.
 - **Other closed shapes** are cut around their edge. `--fill-mode trace` or `drawn` overrides the detection.
 - **White** shapes knock out what is under them. Text must be converted to paths. Clipping, masks and embedded pictures are ignored.
-- The size given is the cut line for a cutter and the inked drawing for the other two. The border makes the print slightly larger.
+- **The outermost line** of the drawing is the flat bottom of a tray, and what is inside it is the design. In a solid shape, the parts left open are the design.
+- The size given is the cut line for a cutter and the inked drawing for the others. The border makes the print slightly larger.
 
-Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
+Pressing flips a shape. Stamps, cutter stamps and trays are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
 
 ## Code
 
@@ -92,6 +100,7 @@ Pressing flips a shape. Stamps and cutter stamps are mirrored by default so the 
 | `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
 | `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
+| `src/scallop.js` | Scallops along the edge of a tray |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
 | `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |

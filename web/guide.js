@@ -3,6 +3,7 @@
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
 import { PRINTERS } from '../src/bambu.js';
 import { wallProfile } from '../src/profile.js';
+import { scallop } from '../src/scallop.js';
 import { small } from './inches.js';
 
 const W = 360, H = 190;
@@ -94,13 +95,44 @@ const choices = (list, now, draw) => list.map(([id, name], i) => {
 const LEAF = 'M-22 40C-34 6 -22 -30 30 -40C34 4 18 34 -22 40Z', VEIN = 'M-22 40C-10 12 6 -10 30 -40';
 const leaf = (cx, cy, sx, sy = sx, cls = 'solid') => `<g transform="translate(${cx} ${cy}) scale(${sx} ${sy})">${path(LEAF, cls)}${cls === 'solid' ? path(VEIN, 'vein') : ''}</g>`;
 
+// ---------- trays ----------
+const ellipse = (rx, ry) => Array.from({ length: 120 }, (_, i) => [rx * Math.cos(i * Math.PI / 60), ry * Math.sin(i * Math.PI / 60)]);
+/** Both parts of an oval tray from above. `hot` is the part 2 or the scallops to point out. */
+function trayTop(s, { cx = 118, cy = 98, fitW = 200, fitH = 140, hot = '', scallops = s.scallops } = {}) {
+  const a = 50, b = 34, n = Math.round(s.scallopCount), plain = ellipse(a + s.trayRim, b + s.trayRim);
+  const edge = scallops ? scallop(plain, n, s.scallopPuff / 100) : plain, out = i => Math.max(...edge.map(p => p[i]));
+  const k = Math.min(fitW / 2 / out(0), fitH / 2 / out(1)), at = ([x, y]) => [cx + x * k, cy - y * k];
+  const ring = (outer, inner, cls) => `<path fill-rule="evenodd" class="${cls}" d="${[outer, inner].map(ps => 'M' + ps.map(p => at(p).map(f).join(' ')).join('L') + 'Z').join('')}"/>`;
+  const step = edge.length / n, dips = [0, 1].map(i => at(edge[Math.round(i * step)])), tip = at(edge[Math.round(1.5 * step) % edge.length]);
+  return { k, a, b, edge, dips, tip, at, X: x => cx + x * k, Y: y => cy - y * k,
+    out: (scallops ? ring(edge, plain, hot === 'scallops' ? 'hot' : 'solid') : '') + ring(plain, ellipse(a + 0.8 / k, b + 0.8 / k), hot === 'part2' ? 'hot' : 'solid') + poly(ellipse(a, b).map(at), 'far') };
+}
+// Where the lines of a design are, across the middle of a tray.
+const MARKS = [[-15, -10], [-3, 3], [10, 15]];
+/** The parts lying on the clay with the design facing down, sliced in half. */
+function traySide(s, { cx = 112, bottom = 140, max = 3.4, plate = 'solid' } = {}) {
+  const design = s.trayDesign !== 'none', depth = design ? s.trayDepth : 0, clay = 6, half = 22, rim = 9;
+  const k = Math.min(max, 118 / (s.plateHeight + depth + clay)), X = x => cx + x * k, Y = z => bottom - z * k, top = clay + depth;
+  let out = rect(X(-half - rim), Y(clay), X(half + rim), Y(0), 'far') + rect(X(-half), Y(top + s.plateHeight), X(half), Y(top), plate);
+  if (s.trayDesign === 'sunken') for (const [a, b] of MARKS) out += rect(X(a), Y(top), X(b), Y(clay), 'solid');
+  if (s.trayDesign === 'raised') [-half, ...MARKS.flat(), half].forEach((x, i, all) => { if (i % 2 === 0) out += rect(X(x), Y(top), X(all[i + 1]), Y(clay), 'solid'); });
+  for (const side of [-1, 1]) { const [a, b] = [X(side * (half + 0.7)), X(side * (half + rim))].sort((p, q) => p - q); out += rect(a, Y(clay + s.plateHeight), b, Y(clay), plate); }
+  return { out, X, Y, k, clay, top, right: X(half + rim), inner: X(half), design };
+}
+/** The finished tray, sliced in half. */
+function trayClay(cx, y, k, design, cls) {
+  const t = 5, half = 22, rise = 6, run = 9, inside = design === 'none' ? [] : MARKS.flatMap(([a, b]) => { const h = design === 'raised' ? t + 2.5 : t - 2.5; return [[a, t], [a, h], [b, h], [b, t]]; });
+  return poly([[-half, t], ...inside, [half, t], [half + run - 1.5, t + rise], [half + run + 1.5, rise + 1], [half + 1.5, 0], [-half - 1.5, 0], [-half - run - 1.5, rise + 1], [-half - run + 1.5, t + rise]].map(([x, z]) => [cx + x * k, y - z * k]), cls);
+}
+
 // ---------- one picture for each input ----------
 const NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
 /** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
-export function growth(type, { fillMode }) {
+export function growth(type, { fillMode, trayDesign }) {
+  if (type === 'tray' && trayDesign === 'none') return { line: 'only the outermost edge is used', shape: 'only the outermost edge is used' };
   if (type !== 'cutter') return { line: 'get thicker as you scale up', shape: 'get thicker as you scale up' };
   return { line: 'keep the line thickness you set', shape: { auto: 'thin ones thicken as you scale up', drawn: 'get thicker as you scale up', trace: 'cut around the edge at the line thickness you set' }[fillMode] };
 }
@@ -203,6 +235,10 @@ const PICTURES = {
         + pointer(214, 22, v.X(a - s.stampTaper / 4), v.Y(v.z0 + v.relief * 0.2)) + label(218, 22, 'Extra at the plate', `+${mm(s.stampTaper)}`)];
   },
   plateHeight(s, type) {
+    if (type === 'tray') {
+      const v = traySide(s, { plate: 'hot' });
+      return [NOTE, 'A bigger number makes both parts thicker and stiffer. A design is added to this.', v.out + tall(v.right + 16, v.Y(v.clay + s.plateHeight), v.Y(v.clay), v.right + 3, 'Plate thickness', mm(s.plateHeight)) + text(v.X(0), v.Y(2) + 2, 'Clay', 'sub', 'middle')];
+    }
     const v = side(type, s, { cut: 'plate', max: type === 'stamp' ? 11 : 9 });
     return [NOTE, 'A bigger number makes the plate behind the drawing thicker and stiffer.', v.out + tall(v.right + 18, v.Y(v.z0), v.Y(0), v.right + 3, 'Plate thickness', mm(s.plateHeight))];
   },
@@ -223,6 +259,51 @@ const PICTURES = {
     const v = side('cutterstamp', s, { bottom: 158, fitH: 116 }), y = v.Y(v.z0 + v.relief) - 8, x1 = v.X(v.d - s.wall / 2), x0 = v.X(v.inner);
     return [NOTE, `The space between the outer cutter and the raised drawing inside it.${s.outerBorder === 'stamp' ? ' A bigger number moves the cutter outward and leaves more plain clay around the drawing.' : ''}`, v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
   },
+  trayShape: s => [TOP, { outline: 'The outermost line of the drawing is the flat bottom of the tray. What is inside it can be the design.', round: 'The tray is a circle around the whole drawing, and the whole drawing can be the design.', rect: 'The tray is a rectangle around the whole drawing, and the whole drawing can be the design.' }[s.trayShape],
+    choices([['outline', 'Outermost line'], ['round', 'Round'], ['rect', 'Rectangle']], s.trayShape, (id, cx, on) => (id === 'outline' ? oval(cx, 84, 46, 54, on ? 'hot' : 'far') : id === 'round' ? oval(cx, 84, 54, 54, on ? 'hot' : 'far') : rect(cx - 46, 30, cx + 46, 138, on ? 'hot' : 'far'))
+      + (id === 'outline' ? oval(cx, 84, 46, 54, 'line', 'stroke-width="4"') : '') + leaf(cx, 84, 0.8))],
+  trayMargin(s) {
+    const k = Math.min(1.4, 36 / Math.max(s.trayMargin, 1)), m = s.trayMargin * k, x = 118 + 31 * 1.1, round = s.trayShape === 'round', r = 52 + m, cls = 'far';
+    return [TOP, 'How far the flat bottom reaches past the drawing. A bigger number makes a bigger tray.',
+      (round ? oval(118, 88, r, r, cls) : rect(118 - 27 * 1.1 - m, 88 - 44 - m, x + m, 88 + 44 + m, cls)) + leaf(118, 88, 1.1) + (round ? wide(88, 118 + 52, 118 + r, 88, 'Space', mm(s.trayMargin), [118 + r + 24, 88, 'start']) : wide(88, x, x + m, 88, 'Space', mm(s.trayMargin), [x + m + 24, 88, 'start']))];
+  },
+  trayRim(s) {
+    const v = trayTop(s, { hot: 'part2', cy: 78, fitH: 132 }), y = v.Y(0), x = v.X(v.a + s.trayRim);
+    return [TOP, 'How far part 2 reaches past part 1. This band of clay turns up to become the angled edge, so a bigger number makes a taller edge.',
+      v.out + text(v.X(0), y + 5, 'Part 1', 'sub', 'middle') + wide(162, v.X(v.a), x, y, 'Offset', mm(s.trayRim), [x + 26, 162, 'start'])];
+  },
+  trayGap(s) {
+    const k = Math.min(60, 70 / s.trayGap), g = s.trayGap * k, x = 130;
+    return [NOTE + ', close up', 'The space all around part 1. A bigger number makes the parts easier to take apart. Too big, and part 1 can sit off center.',
+      rect(8, 60, x, 130, 'solid') + rect(x + g, 60, x + g + 110, 130, 'solid') + rect(8, 130, x + g + 110, 158, 'far') + text(60, 176, 'Part 1', 'sub', 'middle') + text(x + g + 60, 176, 'Part 2', 'sub', 'middle')
+        + wide(44, x, x + g, 60, 'Gap', mm(s.trayGap), [x + g + 26, 34, 'start'])];
+  },
+  trayDesign: s => ['The finished tray, sliced in half', { none: 'The tray is plain inside.', raised: 'The design is left open in the bottom of part 1. Clay squeezes up into it, so the design stands up from the tray.', sunken: 'The design stands out from the bottom of part 1 and presses down into the clay.' }[s.trayDesign],
+    choices([['none', 'None'], ['raised', 'Raised'], ['sunken', 'Sunken']], s.trayDesign, (id, cx, on) => trayClay(cx, 100, 1.6, id, on ? 'hot' : 'solid'))],
+  trayDepth(s) {
+    const v = traySide(s);
+    return [NOTE, `A bigger number makes the design ${s.trayDesign === 'sunken' ? 'press deeper into the clay' : 'stand up higher from the clay'}. It is added to the plate thickness of part 1.`,
+      v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.clay), v.inner + 3, 'Design depth', mm(s.trayDepth)) + text(v.X(0), v.Y(2) + 2, 'Clay', 'sub', 'middle')];
+  },
+  scallops: s => [TOP, 'On adds round bumps to the outer edge of part 2, so the rim of the tray is scalloped. Part 1 stays the same.',
+    choices([[false, 'Off: plain'], [true, 'On: scalloped']], s.scallops, (on, cx) => trayTop({ ...s, trayRim: 15 }, { cx, cy: 82, fitW: 150, fitH: 112, scallops: on, hot: 'scallops' }).out)],
+  scallopCount(s) {
+    const v = trayTop(s, { scallops: true, hot: 'scallops' });
+    return [TOP, 'A bigger number makes more, smaller scallops. The spacing changes with it.', v.out + text(v.X(0), v.Y(0) + 5, String(Math.round(s.scallopCount)), 'name', 'middle')];
+  },
+  scallopSpacing(s) {
+    const v = trayTop(s, { scallops: true, hot: 'scallops', cy: 112, fitH: 130 }), [p, q] = [...v.dips].sort((a, b) => a[0] - b[0]);
+    return [TOP, 'From one dip to the next. It moves in small jumps, so that a whole number of scallops fits around the tray.', v.out + wide(32, p[0], q[0], p[1], 'Spacing', s.scallopSpacing > 0 ? mm(s.scallopSpacing) : '', [Math.max(q[0] + 26, 150), 28, 'start'])];
+  },
+  scallopPuff(s) {
+    const v = trayTop(s, { scallops: true, hot: 'scallops' });
+    return [TOP, 'How far each scallop bulges out past the offset. 100% makes half circles, and a small number makes a gentle wave.', v.out + pointer(238, 34, v.tip[0], v.tip[1] + 3) + label(242, 34, 'Puffiness', `${f(s.scallopPuff)}%`)];
+  },
+  trayParts: s => [TOP, { beside: 'Both parts lie next to each other, ready to print.', nested: 'Both parts lie as they fit together, which takes less room. They can stick to each other if the gap is small.', one: 'Only the flat part that is pushed into the clay.', two: 'Only the part that goes around it.' }[s.trayParts],
+    choices([['beside', 'Side by side'], ['nested', 'Inside'], ['one', 'Part 1'], ['two', 'Part 2']], s.trayParts, (id, cx, on) => {
+      const cls = on ? 'hot' : 'solid', ring = y => oval(cx, y, 30, 22, 'line', `stroke-width="8"${on ? ' style="stroke:var(--cobalt)"' : ''}`), disc = y => oval(cx, y, 24, 16, cls);
+      return { beside: () => ring(54) + disc(108), nested: () => ring(80) + disc(80), one: () => disc(80), two: () => ring(80) }[id]();
+    })],
   printer: s => [TOP, 'The Bambu Studio file is made for this printer, with its bed size and speeds. The model and the STL stay the same.',
     choices([['h2d', 'H2D: 350 × 320 mm'], ['p1s', 'P1S: 256 × 256 mm']], s.printer, (id, cx, on) => {
       const [w, h] = PRINTERS[id].bed.map(v => v * 0.32);
@@ -262,16 +343,22 @@ const OVERVIEW = {
       + pointer(60, 40, X(-d) - 3, Y(8.5)) + text(4, 35, 'Thickness') + pointer(40, 92, X(-d) - 7, Y(3.8)) + text(4, 97, 'Fillet')
       + wide(156, X(-d - 2), X(-d + 2), Y(0), 'Border width', '', [X(-d + 2) + 24, 156, 'start'])];
   },
+  tray() {
+    const v = traySide(plain('tray'), { cx: 118, bottom: 84, max: 3.4 }), { X, Y } = v, y = Y(v.clay + 5);
+    return ['Two flat plates that shape a tray with an angled edge. Cut the clay around both, put it on foam, lift part 2 off, and push part 1 down. The foam turns the edge up.',
+      v.out + text(X(0), y - 7, 'Part 1', 'name', 'middle') + pointer(256, 28, X(28), y + 6) + text(260, 33, 'Part 2') + text(X(0), Y(3) + 5, 'Clay', 'sub', 'middle')
+      + wide(100, X(22), X(31), Y(0), 'Offset', '', [X(31) + 26, 100, 'start']) + trayClay(118, 170, 3.4, 'none', 'far') + arrow(118, 122, 118, 150, end) + text(130, 134, 'Push', 'sub') + text(236, 152, 'The tray', 'name')];
+  },
 };
 
-const NAMES = { cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { scallopSpacing: 'Spacing', tray: 'Tray', cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */
 export function guide(id, type, settings) {
   const s = { ...settings };
   // While a number is being typed it may be missing or impossible: draw the nearest one that works.
-  for (const [k, d] of Object.entries(OPTIONS)) if (typeof d.value === 'number') s[k] = Number.isFinite(+s[k]) && s[k] !== '' ? Math.min(Math.max(+s[k], d.min), 500) : defaultFor(k, type);
+  for (const [k, d] of Object.entries(OPTIONS)) if (typeof d.value === 'number') s[k] = Number.isFinite(+s[k]) && s[k] !== '' ? Math.min(Math.max(+s[k], d.min), d.max ?? 500) : defaultFor(k, type);
   const [view, sentence, art] = id ? PICTURES[id](s, type) : [NOTE, ...OVERVIEW[type]()];
   return { title: NAMES[id || type] ?? OPTIONS[id].label, view, sentence, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${view}. ${sentence}"><defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="hot"/></marker></defs>${art}</svg>` };
 }

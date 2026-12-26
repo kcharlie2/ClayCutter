@@ -134,3 +134,36 @@ test('bad input is explained', () => {
   assert.throws(() => makeModel(circle, { wall: 'x' }), /Line thickness/);
   assert.throws(() => makeModel(circle, { type: 'mug' }), /Type must be/);
 });
+
+// ---------- trays ----------
+const disc = r => Math.PI * r * r, tray = (o, art = circle) => make(art, { type: 'tray', x: 100, trayParts: 'nested', ...o });
+const ringAndLine = svg(`<circle cx="50" cy="50" r="49" ${line}/><path d="M30 50H70" fill="none" stroke="#000" stroke-width="6"/>`);
+test('a tray is the outline, and a ring around it with a gap', () => {
+  const o = { trayRim: 12, trayGap: 0.5, plateHeight: 4 }, one = tray({ ...o, trayParts: 'one' }), two = tray({ ...o, trayParts: 'two' });
+  assert.deepEqual(one.overall.map(n => +n.toFixed(1)), [100, 100, 4]); assert.deepEqual(two.overall.map(n => +n.toFixed(1)), [124, 124, 4]);
+  near(slice(one, 2), disc(50), 8); near(slice(two, 2), disc(62) - disc(50.5), 12);
+  const both = tray(o), apart = tray({ ...o, trayParts: 'beside' });
+  assert.equal(both.pieces, 2); near(slice(both, 2), slice(one, 2) + slice(two, 2), 1);
+  near(apart.overall[1], 124 + 5 + 100, 0.2); near(slice(apart, 2), slice(both, 2), 1);
+  assert.throws(() => tray({ trayRim: 3, trayGap: 2.5 }), /at least 1 mm more/);
+});
+test('a tray design is left open to come out raised, and stands out to come out sunken', () => {
+  const o = { trayParts: 'one', plateHeight: 4, trayDepth: 2 }, bar = 40 * 6;
+  const raised = tray({ ...o, trayDesign: 'raised' }, ringAndLine), sunken = tray({ ...o, trayDesign: 'sunken' }, ringAndLine);
+  assert.equal(raised.overall[2], 6); assert.equal(sunken.overall[2], 6);
+  near(slice(raised, 2), disc(50), 8); near(slice(raised, 5), disc(50) - bar, 8); near(slice(sunken, 5), bar, 1);
+  assert.equal(tray(o, ringAndLine).overall[2], 4); assert.match(tray(o, ringAndLine).notes.join(), /tray is plain/);
+  assert.match(tray({ ...o, trayDesign: 'raised' }).notes.join(), /nothing inside/);
+  // Open parts of a solid shape are the design, and a round tray uses the whole drawing.
+  const solid = svg('<path fill-rule="evenodd" d="M0 0H100V100H0ZM40 40H60V60H40Z"/>');
+  near(slice(tray({ ...o, trayDesign: 'sunken' }, solid), 5), 400, 1);
+  near(tray({ ...o, trayShape: 'round', trayMargin: 10 }, svg('<path d="M0 45H100V55H0Z"/>')).overall[0], 2 * (Math.hypot(50, 5) + 10), 0.1);
+});
+test('scallops stay outside the offset, as many and as puffy as asked', () => {
+  const o = { trayParts: 'two', trayRim: 10 }, reach = m => { let r = 0; for (let i = 0; i < m.positions.length; i += 3) r = Math.max(r, Math.hypot(m.positions[i], m.positions[i + 1])); return r; };
+  for (const [scallopCount, scallopPuff] of [[12, 100], [30, 40]]) {
+    const m = tray({ ...o, scallops: true, scallopCount, scallopPuff });
+    near(reach(m), 60 + scallopPuff / 100 * Math.PI * 60 / scallopCount, 0.1);
+    assert.ok(slice(m, 2) > slice(tray(o), 2) + 100);
+  }
+});

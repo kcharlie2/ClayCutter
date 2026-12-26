@@ -1,14 +1,15 @@
 // Every setting and its default lives here. Change a default by editing `value`.
-const C = 'cutter', S = 'stamp', B = 'cutterstamp';
-export const TYPES = [C, S, B];
+const C = 'cutter', S = 'stamp', B = 'cutterstamp', T = 'tray';
+export const TYPES = [C, S, B, T];
 
 export const DEFAULT_TYPE = C;
 // Longest side in mm, used when no size or scale is given.
-export const DEFAULT_SIZE = { [C]: 60, [S]: 40, [B]: 60 };
+export const DEFAULT_SIZE = { [C]: 60, [S]: 40, [B]: 60, [T]: 100 };
 // Pressing flips the shape. On means the pressed clay matches the drawing.
-export const DEFAULT_MIRROR = { [C]: false, [S]: true, [B]: true };
+export const DEFAULT_MIRROR = { [C]: false, [S]: true, [B]: true, [T]: true };
 
 // id: what it does, the types it applies to, default, and the smallest value or the choices.
+// Numbers are mm unless `unit` says otherwise.
 export const OPTIONS = {
   bladeHeight: { label: 'Cutter height', types: [C, B], value: 15, min: 3, note: 'measured from the top of the border, or of the plate for a cutter stamp (default 8)' },
   wall: { label: 'Line thickness', types: [C, B], value: 0.8, min: 0.3, note: 'closed thin shapes keep their drawn thickness' },
@@ -25,18 +26,31 @@ export const OPTIONS = {
   outlineOnly: { label: 'Outermost outline only', types: [C], value: false },
   relief: { label: 'Stamp height', types: [S, B], value: 4, min: 0.4 },
   stampTaper: { label: 'Taper: extra line thickness at the plate', types: [S, B], value: 0, min: 0 },
-  plateHeight: { label: 'Plate thickness', types: [S, B], value: 3, min: 0.6 },
+  plateHeight: { label: 'Plate thickness', types: [S, B, T], value: 3, min: 0.6, note: 'default 5 for a tray' },
   plate: { label: 'Plate shape', types: [S], value: 'follow', choices: ['follow', 'rect', 'round'] },
   plateMargin: { label: 'Plate margin', types: [S], value: 3, min: 0 },
   outerBorder: { label: 'Outer border of the drawing', types: [B], value: 'cut', choices: ['cut', 'stamp'], note: 'cut makes it the cutter; stamp stamps it and puts the cutter just outside' },
   gap: { label: 'Gap from cutter to stamp', types: [B], value: 1, min: 0 },
-  printer: { label: 'Printer', types: [C, S, B], value: 'h2d', choices: ['h2d', 'p1s'], note: 'Bambu Lab, for Bambu Studio files' },
-  nozzle: { label: 'Nozzle size', types: [C, S, B], value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; for the thin wall note and Bambu Studio files" },
-  filament: { label: 'Filament', types: [C, S, B], value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
+  trayShape: { label: 'Shape of the flat bottom', types: [T], value: 'outline', choices: ['outline', 'round', 'rect'], note: 'outline is the outermost line of the drawing; the others go around the whole drawing' },
+  trayMargin: { label: 'Space around the drawing', types: [T], value: 10, min: 0, note: 'for a round or rect shape' },
+  trayRim: { label: 'Offset for the angled edge', types: [T], value: 15, min: 3, note: 'how far part 2 reaches past part 1' },
+  trayGap: { label: 'Gap between the two parts', types: [T], value: 0.3, min: 0.2, note: 'on each side' },
+  trayDesign: { label: 'Design inside the tray', types: [T], value: 'none', choices: ['none', 'raised', 'sunken'], note: 'how it ends up in the clay' },
+  trayDepth: { label: 'Design depth', types: [T], value: 2, min: 0.4 },
+  scallops: { label: 'Scalloped edge', types: [T], value: false },
+  scallopCount: { label: 'Number of scallops', types: [T], value: 16, min: 3, max: 200, unit: '' },
+  scallopPuff: { label: 'Puffiness', types: [T], value: 60, min: 5, max: 100, unit: '%', note: '100 makes half circles' },
+  trayParts: { label: 'Parts to make', types: [T], value: 'beside', choices: ['beside', 'nested', 'one', 'two'], note: 'both side by side, both with part 1 inside part 2, or only one of them' },
+  printer: { label: 'Printer', types: TYPES, value: 'h2d', choices: ['h2d', 'p1s'], note: 'Bambu Lab, for Bambu Studio files' },
+  nozzle: { label: 'Nozzle size', types: TYPES, value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; for the thin wall note and Bambu Studio files" },
+  filament: { label: 'Filament', types: TYPES, value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
 };
 
-// A cutter stamp needs a shorter blade so the stamp reaches the clay.
-export const defaultFor = (id, type) => (id === 'bladeHeight' && type === B ? 8 : OPTIONS[id].value);
+// A cutter stamp needs a shorter blade so the stamp reaches the clay. A tray is wide, so its plate is stiffer.
+const OWN = { bladeHeight: { [B]: 8 }, plateHeight: { [T]: 5 } };
+export const defaultFor = (id, type) => OWN[id]?.[type] ?? OPTIONS[id].value;
+
+const unitOf = ({ unit = 'mm' }) => (unit === 'mm' ? ' mm' : unit);
 
 /** Fills in defaults and rejects values that cannot be built. */
 export function normalize(given = {}) {
@@ -53,7 +67,7 @@ export function normalize(given = {}) {
     if (d.choices) { v = String(v); if (!d.choices.includes(v)) throw Error(`${d.label} must be one of ${d.choices.join(', ')}.`); }
     else if (typeof d.value === 'number') {
       v = v === '' ? NaN : +v;
-      if (d.types.includes(type) && !(v >= d.min && v <= 500)) throw Error(`${d.label} must be between ${d.min} and 500 mm.`);
+      if (d.types.includes(type) && !(v >= d.min && v <= (d.max ?? 500))) throw Error(`${d.label} must be between ${d.min} and ${d.max ?? 500}${unitOf(d)}.`);
     }
     o[id] = v;
   }

@@ -1,9 +1,9 @@
 import { readSvg } from './read-svg.js';
-import { readArt, measure, build, checkThin } from './geometry.js';
+import { readArt, measure, build, check, checkThin } from './geometry.js';
 import { normalize } from './options.js';
 import { toStl } from './stl.js';
 
-export { readSvg, readArt, measure, build, checkThin, normalize, toStl };
+export { readSvg, readArt, measure, build, check, checkThin, normalize, toStl };
 export { toBambu, PRINTERS } from './bambu.js';
 export { asInk, splitPieces, kindOf, pickPieces } from './pieces.js';
 export { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, TYPES, defaultFor } from './options.js';
