@@ -24,7 +24,7 @@ const jobs = {
     drawing.art = art;
     return [sizes];
   },
-  // Says what is too thin for the nozzle, or '', and how long a tray's edge is.
+  // Says what is too thin for the nozzle, or '', and how long the outer edge is.
   check({ options }) {
     return [drawing.art ? check(drawing.art, { ...normalize(options), unit: drawing.unit }) : { thin: '', long: 0 }];
   },

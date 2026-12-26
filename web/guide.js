@@ -3,7 +3,7 @@
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
 import { PRINTERS } from '../src/bambu.js';
 import { wallProfile } from '../src/profile.js';
-import { scallop } from '../src/scallop.js';
+import { scallops as lay } from '../src/scallop.js';
 import { small } from './inches.js';
 
 const W = 360, H = 190;
@@ -100,12 +100,27 @@ const ellipse = (rx, ry) => Array.from({ length: 120 }, (_, i) => [rx * Math.cos
 /** Both parts of an oval tray from above. `hot` is the part 2 or the scallops to point out. */
 function trayTop(s, { cx = 118, cy = 98, fitW = 200, fitH = 140, hot = '', scallops = s.scallops } = {}) {
   const a = 50, b = 34, n = Math.round(s.scallopCount), plain = ellipse(a + s.trayRim, b + s.trayRim);
-  const edge = scallops ? scallop(plain, n, s.scallopPuff / 100) : plain, out = i => Math.max(...edge.map(p => p[i]));
+  const edge = scallops ? lay(plain, n, s.scallopPuff / 100).edge : plain, out = i => Math.max(...edge.map(p => p[i]));
   const k = Math.min(fitW / 2 / out(0), fitH / 2 / out(1)), at = ([x, y]) => [cx + x * k, cy - y * k];
   const ring = (outer, inner, cls) => `<path fill-rule="evenodd" class="${cls}" d="${[outer, inner].map(ps => 'M' + ps.map(p => at(p).map(f).join(' ')).join('L') + 'Z').join('')}"/>`;
-  const step = edge.length / n, dips = [0, 1].map(i => at(edge[Math.round(i * step)])), tip = at(edge[Math.round(1.5 * step) % edge.length]);
+  const step = edge.length / n, dips = [0, 1].map(i => at(edge[Math.round(i * step)])), tip = at(edge[Math.round((n - 1.5) * step) % edge.length]);
   return { k, a, b, edge, dips, tip, at, X: x => cx + x * k, Y: y => cy - y * k,
     out: (scallops ? ring(edge, plain, hot === 'scallops' ? 'hot' : 'solid') : '') + ring(plain, ellipse(a + 0.8 / k, b + 0.8 / k), hot === 'part2' ? 'hot' : 'solid') + poly(ellipse(a, b).map(at), 'far') };
+}
+// What scallops do to each type.
+const EDGE = {
+  cutter: 'the outermost line, so the cutter cuts a scalloped edge. The lines inside stay the same.',
+  stamp: 'the edge of the plate. The drawing stays the same.',
+  cutterstamp: 'the outer cutter, so it cuts a scalloped edge. The drawing inside it stays the same.',
+  tray: 'the outer edge of part 2, so the rim of the tray is scalloped. Part 1 stays the same.',
+};
+/** The same for any type: an oval one from above, with its scallops pointed out. The plain edge is dashed where a wall moves. */
+function scallopTop(type, s, { scallops = true, ...at } = {}) {
+  if (type === 'tray') return trayTop(s, { ...at, scallops, hot: 'scallops' });
+  const v = trayTop({ ...s, trayRim: 0 }, { ...at, scallops, hot: 'scallops' }), [cx, cy] = [v.X(0), v.Y(0)], drawing = type === 'cutter' ? oval(cx, cy, 14 * v.k, 10 * v.k, 'line', 'stroke-width="3"') : leaf(cx, cy, 0.5 * v.k);
+  if (type === 'stamp') return { ...v, out: v.out + drawing };
+  const wall = `<path class="${scallops ? 'trace' : 'line'}" stroke-width="4" d="M${v.edge.map(p => v.at(p).map(f).join(' ')).join('L')}Z"/>`;
+  return { ...v, out: (type === 'cutterstamp' ? poly(v.edge.map(v.at), 'far') : '') + (scallops ? oval(cx, cy, v.a * v.k, v.b * v.k, 'dash') : '') + wall + drawing };
 }
 // Where the lines of a design are, across the middle of a tray.
 const MARKS = [[-15, -10], [-3, 3], [10, 15]];
@@ -285,19 +300,19 @@ const PICTURES = {
     return [NOTE, `A bigger number makes the design ${s.trayDesign === 'sunken' ? 'press deeper into the clay' : 'stand up higher from the clay'}. It is added to the plate thickness of part 1.`,
       v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.clay), v.inner + 3, 'Design depth', mm(s.trayDepth)) + text(v.X(0), v.Y(2) + 2, 'Clay', 'sub', 'middle')];
   },
-  scallops: s => [TOP, 'On adds round bumps to the outer edge of part 2, so the rim of the tray is scalloped. Part 1 stays the same.',
-    choices([[false, 'Off: plain'], [true, 'On: scalloped']], s.scallops, (on, cx) => trayTop({ ...s, trayRim: 15 }, { cx, cy: 82, fitW: 150, fitH: 112, scallops: on, hot: 'scallops' }).out)],
-  scallopCount(s) {
-    const v = trayTop(s, { scallops: true, hot: 'scallops' });
-    return [TOP, 'A bigger number makes more, smaller scallops. The spacing changes with it.', v.out + text(v.X(0), v.Y(0) + 5, String(Math.round(s.scallopCount)), 'name', 'middle')];
+  scallops: (s, type) => [TOP, `On adds round bumps to ${EDGE[type]}`,
+    choices([[false, 'Off: plain'], [true, 'On: scalloped']], s.scallops, (on, cx) => scallopTop(type, { ...s, trayRim: 15 }, { cx, cy: 82, fitW: 150, fitH: 112, scallops: on }).out)],
+  scallopCount(s, type) {
+    const v = scallopTop(type, s);
+    return [TOP, 'A bigger number makes more, smaller scallops. The spacing changes with it.', v.out + label(250, 98, 'Scallops', String(Math.round(s.scallopCount)))];
   },
-  scallopSpacing(s) {
-    const v = trayTop(s, { scallops: true, hot: 'scallops', cy: 112, fitH: 130 }), [p, q] = [...v.dips].sort((a, b) => a[0] - b[0]);
-    return [TOP, 'From one dip to the next. It moves in small jumps, so that a whole number of scallops fits around the tray.', v.out + wide(32, p[0], q[0], p[1], 'Spacing', s.scallopSpacing > 0 ? mm(s.scallopSpacing) : '', [Math.max(q[0] + 26, 150), 28, 'start'])];
+  scallopSpacing(s, type) {
+    const v = scallopTop(type, s, { cy: 112, fitH: 130 }), [p, q] = [...v.dips].sort((a, b) => a[0] - b[0]);
+    return [TOP, 'From one dip to the next. It moves in small jumps, so that a whole number of scallops fits around the edge.', v.out + wide(32, p[0], q[0], p[1], 'Spacing', s.scallopSpacing > 0 ? mm(s.scallopSpacing) : '', [Math.max(q[0] + 26, 150), 28, 'start'])];
   },
-  scallopPuff(s) {
-    const v = trayTop(s, { scallops: true, hot: 'scallops' });
-    return [TOP, 'How far each scallop bulges out past the offset. 100% makes half circles, and a small number makes a gentle wave.', v.out + pointer(238, 34, v.tip[0], v.tip[1] + 3) + label(242, 34, 'Puffiness', `${f(s.scallopPuff)}%`)];
+  scallopPuff(s, type) {
+    const v = scallopTop(type, s);
+    return [TOP, `How far each scallop bulges out past ${type === 'tray' ? 'the offset' : 'the plain edge'}. 100% makes half circles, and a small number makes a gentle wave.`, v.out + pointer(238, 34, v.tip[0], v.tip[1] + 3) + label(242, 34, 'Puffiness', `${f(s.scallopPuff)}%`)];
   },
   trayParts: s => [TOP, { beside: 'Both parts lie next to each other, ready to print.', nested: 'Both parts lie as they fit together, which takes less room. They can stick to each other if the gap is small.', one: 'Only the flat part that is pushed into the clay.', two: 'Only the part that goes around it.' }[s.trayParts],
     choices([['beside', 'Side by side'], ['nested', 'Inside'], ['one', 'Part 1'], ['two', 'Part 2']], s.trayParts, (id, cx, on) => {

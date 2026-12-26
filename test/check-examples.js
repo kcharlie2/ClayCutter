@@ -22,7 +22,7 @@ function inspect(stl) {
 
 export function checkExamples(type) {
   for (const [name, text] of Object.entries(examples)) test(`${name} as ${type} is closed`, () => {
-    for (const extra of [{}, { wallTaper: 2, stampTaper: 1, handles: 'grid', x: 90 }, ...(type === 'cutterstamp' ? [{ outerBorder: 'stamp' }] : []), ...(type === 'tray' ? ['raised', 'sunken'].map(trayDesign => ({ trayDesign, scallops: true, trayParts: 'nested', scallopPuff: 100 })) : [])]) {
+    for (const extra of [{}, { wallTaper: 2, stampTaper: 1, handles: 'grid', x: 90, scallops: true }, ...(type === 'cutterstamp' ? [{ outerBorder: 'stamp' }] : []), ...(type === 'tray' ? ['raised', 'sunken'].map(trayDesign => ({ trayDesign, scallops: true, trayParts: 'nested', scallopPuff: 100 })) : [])]) {
       const m = makeModel(text, { type, ...extra }), { open, volume } = inspect(toStl(m.positions));
       assert.equal(open, 0); assert.ok(volume > 0); assert.equal(m.pieces, type === 'tray' ? 2 : 1);
     }

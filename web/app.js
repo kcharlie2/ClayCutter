@@ -86,7 +86,7 @@ const keyOf = o => JSON.stringify([drawing.name, drawing.at, drawing.on.map(Numb
 // The printer's settings leave the model as it is, so changing one does not make it outdated.
 const modelKey = o => keyOf({ ...o, ...Object.fromEntries(PRINTER.map(id => [id, 0])) });
 
-// How long a tray's edge is before scallops, in mm. The number of scallops is what is kept; the spacing follows from it.
+// How long the outer edge is before scallops, in mm. The number of scallops is what is kept; the spacing follows from it.
 let long = 0;
 const spacing = () => long / all[type].scallopCount;
 function change(id, value) {
@@ -135,7 +135,7 @@ function render() {
   for (const f of document.querySelectorAll('[data-field]')) {
     const id = f.dataset.field;
     if (TRACING.includes(id)) continue; // shown together, below
-    f.hidden = id === 'scallopSpacing' ? type !== 'tray' || !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    f.hidden = id === 'scallopSpacing' ? !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   const name = PRINTERS[s.printer].name, print = { name, ...{ h2d: { disk: 'USB drive', where: ' (FAT32 or exFAT)' }, p1s: { disk: 'microSD card', where: ' (FAT32), not inside a folder' } }[s.printer] };
@@ -172,7 +172,7 @@ function checkWalls() {
   const say = found => {
     if (key !== checked) return;
     thin = found.thin; $('thin').textContent = thin;
-    if (type === 'tray' && found.long !== long) { long = found.long; render(); } else showState();
+    if (found.long !== long) { long = found.long; render(); } else showState();
   }, nothing = { thin: '', long: 0 };
   if (!o) return say(nothing);
   checking = setTimeout(() => ask('check', { options: o }).then(say, () => say(nothing)), 150);
@@ -197,7 +197,7 @@ function showState() {
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = $('save-bambu').disabled = !current;
   if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
-  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out' }[model.type] ?? 'includes the border'}.` : 'Settings have changed. Update the model to download it.';
+  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out' }[model.type] ?? 'includes the border'}${all[type].scallops && type !== 'tray' ? ' and scallops' : ''}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
 
