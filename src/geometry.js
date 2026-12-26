@@ -4,6 +4,7 @@ import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
 import { asInk } from './pieces.js';
 import { steps, wallProfile } from './profile.js';
+import { scallop, around } from './scallop.js';
 
 const C = ClipperLib, U = 1000;
 const NZ = C.PolyFillType.pftNonZero, EO = C.PolyFillType.pftEvenOdd;
@@ -121,6 +122,15 @@ function join(base, width) {
   return union(base, offset(bars, width / 2, J.jtRound, E.etOpenRound));
 }
 
+// A plain plate around a drawing, a margin of `m` microns past it.
+function plateAround(art, shape, m) {
+  const b = box(art), x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
+  if (shape === 'rect') return [[[b.x0 - m, b.y0 - m], [b.x1 + m, b.y0 - m], [b.x1 + m, b.y1 + m], [b.x0 - m, b.y1 + m]].map(([X, Y]) => ({ X: Math.round(X), Y: Math.round(Y) }))];
+  let r = 0;
+  for (const p of art) for (const q of p) r = Math.max(r, Math.hypot(q.X - x, q.Y - y));
+  return [Array.from({ length: 180 }, (_, i) => ({ X: Math.round(x + (r + m) * Math.cos(i * Math.PI / 90)), Y: Math.round(y + (r + m) * Math.sin(i * Math.PI / 90)) }))];
+}
+
 function handleBars(sil, o) {
   const b = box(sil), W = o.barWidth * U, rects = [];
   let a = 0, cx = 0, cy = 0;
@@ -155,6 +165,54 @@ function stampPart(o, z0, relief, art) {
   if (!(o.stampTaper > 0)) return upright(top, art);
   const levels = [z0, ...steps(z0, top, Math.min(8, Math.max(2, Math.ceil(o.stampTaper / 0.25))))];
   return sloped(levels, z => (z >= top ? art : offset(art, o.stampTaper / 2 * (top - z) / relief)));
+}
+
+// ---------- trays ----------
+/** The flat bottom of a tray, and the design to press into it. */
+function trayArt(o, art) {
+  if (o.trayShape !== 'outline') return { base: plateAround(art, o.trayShape, o.trayMargin * U), design: art };
+  let base = [], design = [];
+  for (const pc of pieces(union(outers(art), []))) {
+    const own = both(art, pc), [ring] = pieces(own).sort((a, b) => Math.abs(C.Clipper.Area(b[0])) - Math.abs(C.Clipper.Area(a[0])));
+    const size = p => Math.abs(C.Clipper.Area(p)), hole = ring.slice(1).sort((a, b) => size(b) - size(a))[0];
+    base = base.concat(pc);
+    if (hole && size(hole) > 0.4 * size(ring[0])) design = design.concat(both(own, [hole.slice().reverse()])); // a line around the design
+    else if (isLineArt(ring)) design = design.concat(both(own, offset([ring[0]], -1.35 * meanWidth(ring)))); // a line that the design touches
+    else design = design.concat(cut(pc, own)); // a solid shape, with the design left open in it
+  }
+  return { base, design: union(design, []) };
+}
+/** The outer edge of part 2, with its scallops, and how long the longest one is before them, in mm. */
+function trayEdge(o, base) {
+  const plain = union(outers(offset(base, o.trayRim)), []), mm = plain.map(p => p.map(q => [q.X / U, q.Y / U]));
+  const long = Math.max(...mm.map(around));
+  if (!o.scallops) return { edge: plain, long };
+  const bumps = mm.map(p => scallop(p, Math.max(3, Math.round(o.scallopCount * around(p) / long)), o.scallopPuff / 100).map(([x, y]) => ({ X: Math.round(x * U), Y: Math.round(y * U) })));
+  return { edge: union(outers(union(plain, bumps)), []), long };
+}
+/** Both parts, printed flat with the design facing up. */
+function trayParts(o, art) {
+  if (!(o.trayRim > o.trayGap + 1)) throw Error('The offset for the angled edge must be at least 1 mm more than the gap between the parts.');
+  const notes = [], { base, design: all } = trayArt(o, art), { edge, long } = trayEdge(o, base);
+  if (o.trayShape === 'outline' && pieces(base).some(isLineArt)) notes.push('The outermost line of this drawing does not close, so the tray is only as wide as the line. Close the line, or choose a round or rectangular tray.');
+  // Keep the design a little inside the edge, and drop slivers.
+  const design = offset(offset(both(all, offset(base, -1)), -0.05), 0.05), some = areaOf(design) > 0.2 * U * U;
+  if (o.trayDesign !== 'none' && !some) notes.push('There is nothing inside the outline to use as a design.');
+  if (o.trayDesign === 'none' && some) notes.push('The tray is plain, so the lines inside its outline are left out. Choose a raised or sunken design to use them.');
+  const top = o.plateHeight + o.trayDepth, one = [upright(o.plateHeight, base)], two = [upright(o.plateHeight, cut(edge, offset(base, o.trayGap)))];
+  let raised = null;
+  // Clay fills what is left open, so an open design comes out raised and a standing one sunken.
+  if (some && o.trayDesign !== 'none') one.push(raised = upright(top, o.trayDesign === 'raised' ? cut(base, design) : design));
+  if (o.trayParts === 'one' || o.trayParts === 'two') return { solids: o.trayParts === 'one' ? one : two, raised: o.trayParts === 'one' ? raised : null, long, notes };
+  if (o.trayParts === 'beside') {
+    // Side by side, along whichever direction keeps the pair most compact.
+    const a = box(base), b = box(edge), apart = 5 * U, across = Math.max(a.w + b.w, b.h) < Math.max(a.h + b.h, b.w);
+    const far = across ? [b.w, a.w] : [b.h, a.h], total = far[0] + apart + far[1], lo = across ? [b.x0, a.x0] : [b.y0, a.y0];
+    const move = (s, by) => upright(s.top, s.at().map(p => p.map(q => ({ X: q.X + (across ? by : 0), Y: q.Y + (across ? 0 : by) }))));
+    const by = [Math.round(-total / 2 - lo[0]), Math.round(-total / 2 + far[0] + apart - lo[1])];
+    return { solids: [...two.map(s => move(s, by[0])), ...one.map(s => move(s, by[1]))], raised, long, notes };
+  }
+  return { solids: [...one, ...two], raised, long, notes };
 }
 
 // Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
@@ -203,7 +261,7 @@ function plan(src, o) {
 
   // The solid is everything these parts cover. Each starts at z = 0.
   // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
-  const solids = []; let base, top, edge, raised, drawn = 0;
+  const solids = []; let base, top, edge, raised, long = 0, drawn = 0;
   if (cutter) {
     const lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
     const thin = [];
@@ -236,16 +294,13 @@ function plan(src, o) {
     if (drawn) notes.push(`These lines are closed shapes, so their thickness comes from the drawing (about ${drawn.toFixed(1)} mm at this size). Line thickness does not change them.`);
     const n = pieces(base).length;
     if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
+  } else if (o.type === 'tray') {
+    const parts = trayParts(o, place(src.art));
+    solids.push(...parts.solids); raised = parts.raised; long = parts.long; notes.push(...parts.notes);
   } else {
     let art = place(src.art);
     if (o.type === 'stamp') {
-      const b = box(art), m = o.plateMargin * U;
-      if (o.plate === 'rect') base = [[[b.x0 - m, b.y0 - m], [b.x1 + m, b.y0 - m], [b.x1 + m, b.y1 + m], [b.x0 - m, b.y1 + m]].map(([X, Y]) => ({ X, Y }))];
-      else if (o.plate === 'round') {
-        let r = 0; const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
-        for (const p of art) for (const q of p) r = Math.max(r, Math.hypot(q.X - x, q.Y - y));
-        base = [Array.from({ length: 180 }, (_, i) => ({ X: Math.round(x + (r + m) * Math.cos(i * Math.PI / 90)), Y: Math.round(y + (r + m) * Math.sin(i * Math.PI / 90)) }))];
-      } else base = join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6);
+      base = o.plate === 'follow' ? join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6) : plateAround(art, o.plate, o.plateMargin * U);
       top = o.plateHeight + o.relief;
       solids.push(upright(o.plateHeight, base), raised = stampPart(o, o.plateHeight, o.relief, art));
     } else {
@@ -272,11 +327,17 @@ function plan(src, o) {
     }
   }
   const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle);
-  return { solids, drawn, notes, size, nat, thin };
+  return { solids, drawn, notes, size, nat, thin, long };
 }
 
 /** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
 export const checkThin = (src, o) => plan(src, o).thin();
+
+/** The same, with how long the edge of a tray is before scallops, in mm. */
+export function check(src, o) {
+  const { thin, long } = plan(src, o);
+  return { thin: thin(), long };
+}
 
 /** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
 export function build(src, o) {

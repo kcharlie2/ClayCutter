@@ -88,7 +88,7 @@ button:disabled { cursor: default; }
 
 .field { display: grid; grid-template-columns: minmax(0, 1fr) 92px 84px; column-gap: 8px; align-items: center; margin-top: 14px; }
 .field label { line-height: 1.2; } .field label:has(+ select), .field > input[type=range] { grid-column: 1 / -1; }
-.field[data-field=scale] .num { grid-column: 2 / -1; }
+.field.alone .num { grid-column: 2 / -1; }
 .field > p, .field > .files { grid-column: 1 / -1; } .field > .files { margin-top: 8px; }
 .kinds { list-style: none; margin: 0; padding: 0; grid-column: 1 / -1; font-size: 15px; line-height: 1.35; }
 .kinds li { display: grid; grid-template-columns: 14px 1fr; gap: 10px; align-items: baseline; } .kinds li + li { margin-top: 6px; }

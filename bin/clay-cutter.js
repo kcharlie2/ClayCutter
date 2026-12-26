@@ -19,7 +19,7 @@ function help() {
     row('--scale', 'scale factor in place of a size; 1 is the size set in the SVG'),
     row('--mirror, --no-mirror', `flip left to right, as pressing flips the shape back (default ${TYPES.map(t => `${DEFAULT_MIRROR[t] ? 'on' : 'off'} for ${t}`).join(', ')})`),
     ...TYPES.flatMap(t => ['', `For ${t}:`, ...Object.entries(OPTIONS).filter(([, d]) => d.types[0] === t).map(([id, d]) =>
-      row('--' + kebab(id), [d.label, d.choices ? d.choices.join(' | ') : typeof d.value === 'number' ? 'mm' : '', d.note, d.value === false ? '' : `default ${d.value}`, d.types.length > 1 ? `also ${d.types.slice(1).join(', ')}` : ''].filter(Boolean).join('; ')))]),
+      row('--' + kebab(id), [d.label, d.choices ? d.choices.join(' | ') : typeof d.value === 'number' ? d.unit ?? 'mm' : '', d.note, d.value === false ? '' : `default ${d.value}`, d.types.length > 1 ? `also ${d.types.slice(1).join(', ')}` : ''].filter(Boolean).join('; ')))]),
   ].join('\n');
 }
 
