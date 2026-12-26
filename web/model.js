@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
+const PLAIN = 0xf4f2ec;
 /** Returns null where WebGL is not available. */
 export function createModelView(box) {
   let renderer;
@@ -15,7 +16,7 @@ export function createModelView(box) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-1, -0.6, 1.3);
   scene.add(sun);
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: PLAIN, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   mesh.visible = false;
   scene.add(mesh);
   // Thin lines along the corners, for flat parts whose shallow design hardly shows otherwise.
@@ -41,15 +42,23 @@ export function createModelView(box) {
 
   return {
     frame,
-    show(positions, size, reframe, outlined = false) {
+    /** @param faces for a tray, which part each triangle belongs to; the parts get the colors of the key in style.css */
+    show(positions, size, reframe, faces) {
       mesh.geometry.dispose();
       const shape = new THREE.BufferGeometry();
       shape.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      if (faces) {
+        const style = getComputedStyle(box), tints = [1, 2, 3].map(n => new THREE.Color(style.getPropertyValue(`--part-${n}`).trim()));
+        const colors = new Float32Array(positions.length);
+        faces.forEach((n, i) => { for (let j = 0; j < 3; j++) tints[n - 1].toArray(colors, 9 * i + 3 * j); });
+        shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      }
+      if (mesh.material.vertexColors !== !!faces) { mesh.material.vertexColors = !!faces; mesh.material.color.set(faces ? 0xffffff : PLAIN); mesh.material.needsUpdate = true; }
       mesh.geometry = toCreasedNormals(shape, Math.PI / 6); // curves look round, corners stay sharp
       mesh.visible = true; overall = size;
       corners.geometry.dispose();
-      corners.geometry = outlined ? new THREE.EdgesGeometry(shape, 40) : new THREE.BufferGeometry();
-      corners.visible = outlined;
+      corners.geometry = faces ? new THREE.EdgesGeometry(shape, 40) : new THREE.BufferGeometry();
+      corners.visible = !!faces;
       if (reframe) frame(); else draw();
     },
     clear() { mesh.visible = corners.visible = false; draw(); },

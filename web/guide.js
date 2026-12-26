@@ -403,7 +403,7 @@ const PICTURES = {
   },
   scallopPuff(s, type) {
     const v = scallopTop(type, s);
-    return [TOP, `How far each scallop bulges out past ${type === 'tray' ? 'the offset' : 'the plain edge'}. 100% makes half circles, and a small number makes a gentle wave.`, v.out + pointer(238, 34, v.tip[0], v.tip[1] + 3) + label(242, 34, 'Puffiness', `${f(s.scallopPuff)}%`)];
+    return [TOP, `How far each scallop bulges out past ${type === 'tray' ? 'the offset' : 'the plain edge'}. 100% makes half circles, and a small number makes a gentle wave. Scallops in an inward corner are flatter, so that they meet at the edge.`, v.out + pointer(238, 34, v.tip[0], v.tip[1] + 3) + label(242, 34, 'Puffiness', `${f(s.scallopPuff)}%`)];
   },
   trayParts: s => [TOP, { beside: 'Both parts lie next to each other, ready to print.', nested: 'Both parts lie as they fit together, which takes less room. They can stick to each other if the gap is small.', one: 'Only the flat part that is pushed into the clay.', two: 'Only the part that goes around it.' }[s.trayParts],
     choices([['beside', 'Side by side'], ['nested', 'Inside'], ['one', 'Part 1'], ['two', 'Part 2']], s.trayParts, (id, cx, on) => {

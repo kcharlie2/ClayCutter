@@ -22,7 +22,8 @@ function inspect(stl) {
 
 /** @param sets the settings to try, in place of the usual ones for the type */
 export function checkExamples(type, sets) {
-  for (const [name, text] of Object.entries(examples)) test(`${name} as ${type} is closed`, () => {
+  // A pattern for a roller has no outline to make a tray of.
+  for (const [name, text] of Object.entries(examples)) if (type !== 'tray' || !/roller/.test(name)) test(`${name} as ${type} is closed`, () => {
     for (const extra of sets ?? [{}, { wallTaper: 2, stampTaper: 1, topRound: type === 'stamp' ? 0.5 : 0, handles: 'grid', x: 90, scallops: true }, ...(type === 'cutterstamp' ? [{ outerBorder: 'stamp', topRound: 0.5 }] : []), ...(type === 'tray' ? ['raised', 'sunken'].map(trayDesign => ({ trayDesign, scallops: true, trayParts: 'nested', scallopPuff: 100 })) : [])]) {
       const m = makeModel(text, { type, ...extra }), { open, volume } = inspect(toStl(m.positions));
       assert.equal(open, 0); assert.ok(volume > 0); assert.equal(m.pieces, type === 'tray' ? 2 : 1);

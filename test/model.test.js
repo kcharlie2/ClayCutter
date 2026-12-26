@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeModel as make, readSvg, normalize } from '../src/index.js';
+import { scallops } from '../src/scallop.js';
 
 // These tests measure at the drawing's own size, with a thinner cutting edge.
 const makeModel = (text, o) => make(text, { ...(o.x || o.y || o.size ? {} : { scale: 1 }), wall: 1, edge: 0.5, borderWidth: 5, relief: 3, ...o });
@@ -144,7 +145,7 @@ test('a tray is the outline, and a ring around it with a gap', () => {
   near(slice(one, 2), disc(50), 8); near(slice(two, 2), disc(62) - disc(50.5), 12);
   const both = tray(o), apart = tray({ ...o, trayParts: 'beside' });
   assert.equal(both.pieces, 2); near(slice(both, 2), slice(one, 2) + slice(two, 2), 1);
-  near(apart.overall[1], 124 + 5 + 100, 0.2); near(slice(apart, 2), slice(both, 2), 1);
+  near(apart.overall[1], 124 + 8 + 100, 0.2); near(slice(apart, 2), slice(both, 2), 1);
   assert.throws(() => tray({ trayRim: 3, trayGap: 2.5 }), /at least 1 mm more/);
 });
 test('a tray design is left open to come out raised, and stands out to come out sunken', () => {
@@ -163,13 +164,13 @@ test('scallops stay outside the offset, as many and as puffy as asked', () => {
   const o = { trayParts: 'two', trayRim: 10 }, reach = m => { let r = 0; for (let i = 0; i < m.positions.length; i += 3) r = Math.max(r, Math.hypot(m.positions[i], m.positions[i + 1])); return r; };
   for (const [scallopCount, scallopPuff] of [[12, 100], [30, 40]]) {
     const m = tray({ ...o, scallops: true, scallopCount, scallopPuff });
-    near(reach(m), 60 + scallopPuff / 100 * Math.PI * 60 / scallopCount, 0.1);
+    near(reach(m), 60 + scallopPuff / 100 * 60 * Math.sin(Math.PI / scallopCount), 0.1);
     assert.ok(slice(m, 2) > slice(tray(o), 2) + 100);
   }
 });
 test('every type can have a scalloped edge, and its size and inner lines stay', () => {
   const far = m => { let r = 0; for (let i = 0; i < m.positions.length; i += 3) r = Math.max(r, Math.hypot(m.positions[i], m.positions[i + 1])); return r; };
-  const o = { scallops: true, scallopCount: 12, scallopPuff: 100, wall: 1, edge: 1, borderWidth: 1, fillet: 0, handles: 'none', plateMargin: 3 }, h = r => Math.PI * r / 12;
+  const o = { scallops: true, scallopCount: 12, scallopPuff: 100, wall: 1, edge: 1, borderWidth: 1, fillet: 0, handles: 'none', plateMargin: 3 }, h = r => r * Math.sin(Math.PI / 12);
   near(far(make(circle, { ...o, type: 'cutter', x: 80 })), 40 + h(40) + 0.5, 0.1);
   near(far(make(circle, { ...o, type: 'stamp', x: 80 })), 43 + h(43), 0.1);
   near(far(make(circle, { ...o, type: 'cutterstamp', x: 80 })), 39 + h(39) + 0.5, 1.1);
@@ -180,6 +181,27 @@ test('every type can have a scalloped edge, and its size and inner lines stay', 
   // The same drawing with its line as a filled shape keeps the thickness it was drawn with.
   const thin = make(svg('<path fill-rule="evenodd" d="M10 50A40 40 0 1 1 90 50A40 40 0 1 1 10 50ZM12 50A38 38 0 1 0 88 50A38 38 0 1 0 12 50Z"/>'), { ...o, x: 80 });
   near(far(thin), 39 + h(39) + 1, 0.15);
+});
+test('both ends of every scallop lie on the outline, also in tight curves', () => {
+  const polar = f => Array.from({ length: 720 }, (_, i) => { const t = i * Math.PI / 360, r = f(t); return [r * Math.cos(t), r * Math.sin(t)]; });
+  const shapes = { star: polar(t => 35 + 15 * Math.cos(5 * t)), wavy: polar(t => 40 + 6 * Math.cos(8 * t)), blob: polar(t => 36 + 14 * Math.cos(3 * t)), oval: polar(() => 50).map(([x, y]) => [x, 0.3 * y]), ell: [[0, 0], [100, 0], [100, 40], [50, 40], [50, 100], [0, 100]] };
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const off = (p, pts) => Math.min(...pts.map((a, i) => { const b = pts[(i + 1) % pts.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]); }));
+  for (const [name, pts] of Object.entries(shapes)) for (const count of [16, 28]) for (const puff of [0.6, 1]) {
+    const { edge } = scallops(pts, count, puff), n = edge.length;
+    assert.ok(edge.filter(p => off(p, pts) < 1e-6).length >= count, name);
+    // Scallops that ran into each other before their dip would make the edge cross itself.
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n - (i === 0); j++) {
+      const [a, b, c, d] = [edge[i], edge[i + 1], edge[j], edge[(j + 1) % n]];
+      assert.ok(!(side(a, b, c) * side(a, b, d) < -1e-9 && side(c, d, a) * side(c, d, b) < -1e-9), `${name} ${count} ${puff}`);
+    }
+  }
+});
+test('every triangle of a tray knows its part', () => {
+  const ring = svg(`<circle cx="50" cy="50" r="49" ${line}/><circle cx="50" cy="50" r="20"/>`), has = o => [...new Set(tray({ trayDesign: 'raised', ...o }, ring).parts)].sort().join('');
+  assert.equal(has({}), '123'); assert.equal(has({ trayParts: 'nested' }), '123');
+  assert.equal(has({ trayParts: 'one' }), '13'); assert.equal(has({ trayParts: 'two' }), '2'); assert.equal(has({ trayDesign: 'none' }), '12');
+  assert.equal(make(circle, { x: 80 }).parts, undefined);
 });
 test('a corner gets a scallop of its own, and opposite sides match', () => {
   const m = make(svg('<rect width="100" height="60"/>'), { type: 'stamp', plate: 'rect', plateMargin: 0, x: 100, scallops: true, scallopCount: 16, scallopPuff: 100 });

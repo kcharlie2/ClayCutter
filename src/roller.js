@@ -1,15 +1,15 @@
 // The size of a roller, and the step that turns its flat ring into a tube.
 const WALL = 1.5; // the least left around the hole, in mm
 
-/** What a roller measures, in mm, for a drawing of `size`. `error` says why it can't be made. `turns` is how many flats its surface has. */
+/** What a roller measures, in mm, for a drawing of `size`. `error` says why it can't be made. `times` is how often the pattern goes around, and `turns` how many flats the surface has. */
 export function rollerSize(o, size) {
-  const [along, across] = o.rollerAround === 'height' ? [size[1], size[0]] : size, n = Math.max(1, Math.round(o.rollerRepeat));
-  const around = (along + o.rollerGap) * n, radius = around / 2 / Math.PI, length = across + 2 * o.rollerEnds;
+  const [along, across] = o.rollerAround === 'height' ? [size[1], size[0]] : size, times = Math.max(1, Math.round(o.rollerRepeat));
+  const around = (along + o.rollerGap) * times, radius = around / 2 / Math.PI, length = across + 2 * o.rollerEnds;
   const core = radius - (o.rollerPattern === 'sunken' ? o.relief : 0), room = Math.floor(4 * (core - WALL)) / 2;
   const turns = Math.min(360, Math.max(90, Math.ceil(Math.PI / Math.acos(1 - Math.min(1, 0.004 / radius)))));
   const error = core < WALL ? `This roller would be only ${radius > 0 ? +(2 * radius).toFixed(1) : 0} mm across. Use a larger size, more times around or more blank space.`
     : length < 3 ? 'This roller would be under 3 mm long. Use a larger size or more blank space at the ends.' : '';
-  return { around, radius, length, turns, hole: room < 2 ? 0 : Math.min(o.rollerHole, room), error };
+  return { around, times, radius, length, turns, hole: room < 2 ? 0 : Math.min(o.rollerHole, room), error };
 }
 
 /**
