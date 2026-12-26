@@ -13,8 +13,12 @@ export const GROUPS = [
     barWidth: [20, 0.5], barSpacing: [80, 1],
   }],
   ['Stamp', {
-    relief: [15, 0.2], stampTaper: [5, 0.1],
+    relief: [15, 0.2], stampTaper: [5, 0.1], topRound: [4, 0.1],
     outerBorder: { cut: 'Is the cutter', stamp: 'Is stamped, cutter just outside' }, gap: [20, 0.1],
+  }],
+  ['Roller', {
+    rollerPattern: { raised: 'Sticks out', sunken: 'Sinks in' }, rollerAround: { width: 'The width of the drawing', height: 'The height of the drawing' },
+    rollerRepeat: [12, 1], rollerGap: [80, 0.5], rollerEnds: [40, 0.5], rollerHole: [40, 0.5],
   }],
   ['Tray', {
     trayShape: { outline: 'Outermost line of the drawing', round: 'Round, around the drawing', rect: 'Rectangle, around the drawing' }, trayMargin: [50, 0.5], trayRim: [50, 0.5], trayGap: [2, 0.05],

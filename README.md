@@ -1,13 +1,14 @@
 # Clay cutters
 
-Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, cutter stamp, or pair of plates for shaping a tray (STL, in mm).
+Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, cutter stamp, textured roller, or pair of plates for shaping a tray (STL, in mm).
 
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
 - **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
 - **tray**: two flat plates for a tray with an angled edge. Part 1 is the flat bottom, and part 2 fits around it with a small gap and reaches out by an offset. Cut the clay around both, put it on foam, lift part 2 off and push part 1 down: the foam turns the edge up. Part 1 can carry a design that comes out raised or sunken.
+- **roller**: a stamp wrapped around a cylinder, to roll a texture onto clay. The pattern sticks out or sinks in. One side of the drawing, plus any blank space, is the distance around the roller, measured at its plain surface. A drawing whose two edges match up goes around without a seam.
 
-The outer edge of any of them can be scalloped.
+The outer edge of any of them but the roller can be scalloped.
 
 ## Website
 
@@ -40,7 +41,10 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Change the line thickness | `--wall 1.2`, and `--edge 0.5` for the cutting edge |
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
-| Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp) |
+| Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp, roller) |
+| Round the top edge of raised lines | `--top-round 0.5` (stamp, cutter stamp, roller) |
+| Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. `--roller-around height` wraps the drawing the other way |
+| Set how thick and long a roller is | `--x 100` for the distance around. `--roller-repeat 2` goes around twice, `--roller-gap 10` leaves blank space after the pattern, `--roller-ends 3` at each end, and `--roller-hole 8` is the hole for a rod |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
 | Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
@@ -65,6 +69,8 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Printer, nozzle, filament | H2D, 0.4 mm, Bambu PLA Basic | same | same |
 
 A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design. Scallops are off for every type.
+
+A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, its width going around once, 3 mm blank at each end, and an 8 mm hole.
 
 They are all in `src/options.js`.
 
@@ -91,7 +97,7 @@ The .3mf file opens in Bambu Studio with the printer, the nozzle, PLA, gyroid in
 - **The outermost line** of the drawing is the flat bottom of a tray, and what is inside it is the design. In a solid shape, the parts left open are the design.
 - The size given is the cut line for a cutter and the inked drawing for the others. The border makes the print slightly larger.
 
-Pressing flips a shape. Stamps, cutter stamps and trays are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
+Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
 
 ## Code
 
@@ -101,7 +107,8 @@ Pressing flips a shape. Stamps, cutter stamps and trays are mirrored by default 
 | `src/trace.js` | Turns a picture's brightness into an SVG of filled shapes |
 | `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
-| `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
+| `src/profile.js` | Side view of the cutting wall (fillet, taper and edge) and of a raised line (taper and rounded top) |
+| `src/roller.js` | Size of a roller, and bending the finished mesh into a tube |
 | `src/scallop.js` | Scallops along an outline |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |

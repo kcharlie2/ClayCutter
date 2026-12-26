@@ -1,12 +1,13 @@
 // Every setting and its default lives here. Change a default by editing `value`.
-const C = 'cutter', S = 'stamp', B = 'cutterstamp', T = 'tray';
-export const TYPES = [C, S, B, T];
+const C = 'cutter', S = 'stamp', B = 'cutterstamp', T = 'tray', R = 'roller';
+export const TYPES = [C, S, B, T, R];
+const EDGED = [C, S, B, T]; // a roller has no outer edge to scallop
 
 export const DEFAULT_TYPE = C;
 // Longest side in mm, used when no size or scale is given.
-export const DEFAULT_SIZE = { [C]: 60, [S]: 40, [B]: 60, [T]: 100 };
+export const DEFAULT_SIZE = { [C]: 60, [S]: 40, [B]: 60, [T]: 100, [R]: 100 };
 // Pressing flips the shape. On means the pressed clay matches the drawing.
-export const DEFAULT_MIRROR = { [C]: false, [S]: true, [B]: true, [T]: true };
+export const DEFAULT_MIRROR = { [C]: false, [S]: true, [B]: true, [T]: true, [R]: true };
 
 // id: what it does, the types it applies to, default, and the smallest value or the choices.
 // Numbers are mm unless `unit` says otherwise.
@@ -24,8 +25,9 @@ export const OPTIONS = {
   barSpacing: { label: 'Grid spacing', types: [C], value: 25, min: 5 },
   fillMode: { label: 'Closed shapes', types: [C], value: 'auto', choices: ['auto', 'trace', 'drawn'], note: 'trace cuts around the edge; drawn uses the shape as the wall' },
   outlineOnly: { label: 'Outermost outline only', types: [C], value: false },
-  relief: { label: 'Stamp height', types: [S, B], value: 4, min: 0.4 },
-  stampTaper: { label: 'Taper: extra line thickness at the plate', types: [S, B], value: 0, min: 0 },
+  relief: { label: 'Stamp height', types: [S, B, R], value: 4, min: 0.4, note: 'default 2 for a roller, where it is the depth when the pattern sinks in' },
+  stampTaper: { label: 'Taper: extra line thickness at the base', types: [S, B, R], value: 0, min: 0 },
+  topRound: { label: 'Rounded top edge', types: [S, B, R], value: 0, min: 0, note: 'radius of the corner where the side of a raised line meets its top' },
   plateHeight: { label: 'Plate thickness', types: [S, B, T], value: 3, min: 0.6, note: 'default 5 for a tray' },
   plate: { label: 'Plate shape', types: [S], value: 'follow', choices: ['follow', 'rect', 'round'] },
   plateMargin: { label: 'Plate margin', types: [S], value: 3, min: 0 },
@@ -37,17 +39,23 @@ export const OPTIONS = {
   trayGap: { label: 'Gap between the two parts', types: [T], value: 0.3, min: 0.2, note: 'on each side' },
   trayDesign: { label: 'Design inside the tray', types: [T], value: 'none', choices: ['none', 'raised', 'sunken'], note: 'how it ends up in the clay' },
   trayDepth: { label: 'Design depth', types: [T], value: 2, min: 0.4 },
-  scallops: { label: 'Scalloped edge', types: TYPES, value: false },
-  scallopCount: { label: 'Number of scallops', types: TYPES, value: 16, min: 3, max: 200, unit: '' },
-  scallopPuff: { label: 'Puffiness', types: TYPES, value: 60, min: 5, max: 100, unit: '%', note: '100 makes half circles' },
+  rollerPattern: { label: 'Pattern', types: [R], value: 'raised', choices: ['raised', 'sunken'], note: 'raised sticks out of the roller, sunken goes into it' },
+  rollerAround: { label: 'Goes around the roller', types: [R], value: 'width', choices: ['width', 'height'], note: 'the side of the drawing that sets the circumference' },
+  rollerRepeat: { label: 'Times around', types: [R], value: 1, min: 1, max: 50, unit: '' },
+  rollerGap: { label: 'Blank space after the pattern', types: [R], value: 0, min: 0, note: 'added to the circumference, after each time around' },
+  rollerEnds: { label: 'Blank space at each end', types: [R], value: 3, min: 0 },
+  rollerHole: { label: 'Hole through the middle', types: [R], value: 8, min: 0, note: 'diameter; 0 makes it solid' },
+  scallops: { label: 'Scalloped edge', types: EDGED, value: false },
+  scallopCount: { label: 'Number of scallops', types: EDGED, value: 16, min: 3, max: 200, unit: '' },
+  scallopPuff: { label: 'Puffiness', types: EDGED, value: 60, min: 5, max: 100, unit: '%', note: '100 makes half circles' },
   trayParts: { label: 'Parts to make', types: [T], value: 'beside', choices: ['beside', 'nested', 'one', 'two'], note: 'both side by side, both with part 1 inside part 2, or only one of them' },
   printer: { label: 'Printer', types: TYPES, value: 'h2d', choices: ['h2d', 'p1s'], note: 'Bambu Lab, for Bambu Studio files' },
   nozzle: { label: 'Nozzle size', types: TYPES, value: '0.4', choices: ['0.2', '0.4', '0.6', '0.8'], note: "your printer's nozzle in mm; for the thin wall note and Bambu Studio files" },
   filament: { label: 'Filament', types: TYPES, value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
 };
 
-// A cutter stamp needs a shorter blade so the stamp reaches the clay. A tray is wide, so its plate is stiffer.
-const OWN = { bladeHeight: { [B]: 8 }, plateHeight: { [T]: 5 } };
+// A cutter stamp needs a shorter blade so the stamp reaches the clay. A tray is wide, so its plate is stiffer. A roller is shallow, as its pattern spreads outward.
+const OWN = { bladeHeight: { [B]: 8 }, relief: { [R]: 2 }, plateHeight: { [T]: 5 } };
 export const defaultFor = (id, type) => OWN[id]?.[type] ?? OPTIONS[id].value;
 
 const unitOf = ({ unit = 'mm' }) => (unit === 'mm' ? ' mm' : unit);
