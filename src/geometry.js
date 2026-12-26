@@ -226,6 +226,11 @@ function scallopLines(o, lines, thin, shape) {
 }
 
 // ---------- trays ----------
+const within = (paths, X, Y) => {
+  let odd = false;
+  for (const p of paths) for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i].Y > Y !== p[j].Y > Y && X < p[i].X + (Y - p[i].Y) * (p[j].X - p[i].X) / (p[j].Y - p[i].Y)) odd = !odd;
+  return odd;
+};
 /** The flat bottom of a tray, and the design to press into it. */
 function trayArt(o, art) {
   if (o.trayShape !== 'outline') return { base: plateAround(art, o.trayShape, o.trayMargin * U), design: art };
@@ -253,16 +258,19 @@ function trayParts(o, art) {
   let raised = null;
   // Clay fills what is left open, so an open design comes out raised and a standing one sunken.
   if (some && o.trayDesign !== 'none') one.push(raised = upright(top, o.trayDesign === 'raised' ? cut(base, design) : design));
-  if (o.trayParts === 'one' || o.trayParts === 'two') return { solids: o.trayParts === 'one' ? one : two, raised: o.trayParts === 'one' ? raised : null, long, notes };
+  // Which part a point of the model belongs to: 1, 2, or 3 for the layer with the design. `flat` is part 1 as it is laid out.
+  const partOf = flat => { const near = offset(flat, o.trayGap / 2); return (x, y, z) => (z > o.plateHeight + 0.01 ? 3 : within(near, x * U, y * U) ? 1 : 2); };
+  if (o.trayParts === 'one' || o.trayParts === 'two') return { solids: o.trayParts === 'one' ? one : two, raised: o.trayParts === 'one' ? raised : null, long, notes, partOf: partOf(o.trayParts === 'one' ? base : []) };
   if (o.trayParts === 'beside') {
     // Side by side, along whichever direction keeps the pair most compact.
-    const a = box(base), b = box(edge), apart = 5 * U, across = Math.max(a.w + b.w, b.h) < Math.max(a.h + b.h, b.w);
+    const a = box(base), b = box(edge), apart = 8 * U, across = Math.max(a.w + b.w, b.h) < Math.max(a.h + b.h, b.w) - U;
     const far = across ? [b.w, a.w] : [b.h, a.h], total = far[0] + apart + far[1], lo = across ? [b.x0, a.x0] : [b.y0, a.y0];
-    const move = (s, by) => upright(s.top, s.at().map(p => p.map(q => ({ X: q.X + (across ? by : 0), Y: q.Y + (across ? 0 : by) }))));
+    const shift = (paths, by) => paths.map(p => p.map(q => ({ X: q.X + (across ? by : 0), Y: q.Y + (across ? 0 : by) })));
+    const move = (s, by) => upright(s.top, shift(s.at(), by));
     const by = [Math.round(-total / 2 - lo[0]), Math.round(-total / 2 + far[0] + apart - lo[1])];
-    return { solids: [...two.map(s => move(s, by[0])), ...one.map(s => move(s, by[1]))], raised, long, notes };
+    return { solids: [...two.map(s => move(s, by[0])), ...one.map(s => move(s, by[1]))], raised, long, notes, partOf: partOf(shift(base, by[1])) };
   }
-  return { solids: [...one, ...two], raised, long, notes };
+  return { solids: [...one, ...two], raised, long, notes, partOf: partOf(base) };
 }
 
 // Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
@@ -311,7 +319,7 @@ function plan(src, o) {
 
   // The solid is everything these parts cover. Each starts at z = 0.
   // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
-  const solids = []; let base, top, edge, raised, long = 0, drawn = 0;
+  const solids = []; let base, top, edge, raised, partOf, long = 0, drawn = 0;
   if (cutter) {
     let lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
     let thin = [];
@@ -349,7 +357,7 @@ function plan(src, o) {
     if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
   } else if (o.type === 'tray') {
     const parts = trayParts(o, place(src.art));
-    solids.push(...parts.solids); raised = parts.raised; long = parts.long; notes.push(...parts.notes);
+    solids.push(...parts.solids); raised = parts.raised; long = parts.long; partOf = parts.partOf; notes.push(...parts.notes);
   } else {
     let art = place(src.art);
     if (o.type === 'stamp') {
@@ -382,7 +390,7 @@ function plan(src, o) {
     }
   }
   const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle);
-  return { solids, drawn, notes, size, nat, thin, long };
+  return { solids, drawn, notes, size, nat, thin, long, partOf };
 }
 
 /** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
@@ -396,7 +404,7 @@ export function check(src, o) {
 
 /** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
 export function build(src, o) {
-  const { solids, drawn, notes, size, nat } = plan(src, o);
+  const { solids, drawn, notes, size, nat, partOf } = plan(src, o);
 
   for (const r of [0.02, 0.035, 0.05, 0.08]) {
     const sections = slice(solids, r);
@@ -405,11 +413,14 @@ export function build(src, o) {
     try { mesh = skin(sections); } catch { /* retry with a wider clean-up */ }
     if (mesh && mesh.open === 0) {
       const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
-      return { ...mesh, drawn, notes, size, natural: nat, overall: [b.w / U, b.h / U, sections.at(-1).z], pieces: pieces(foot).length };
+      return { ...mesh, parts: partOf && partsOf(mesh.positions, partOf), drawn, notes, size, natural: nat, overall: [b.w / U, b.h / U, sections.at(-1).z], pieces: pieces(foot).length };
     }
   }
   throw Error('This shape could not be made into a closed solid. Try a slightly different size or wall thickness.');
 }
+
+// The part that each triangle belongs to.
+const partsOf = (p, partOf) => Uint8Array.from({ length: p.length / 9 }, (_, i) => partOf(...[0, 1, 2].map(j => (p[9 * i + j] + p[9 * i + 3 + j] + p[9 * i + 6 + j]) / 3)));
 
 // Removes exactly collinear and repeated points without moving any others.
 function straighten(p) {

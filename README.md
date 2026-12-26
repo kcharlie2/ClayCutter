@@ -113,7 +113,7 @@ Pressing flips a shape. Stamps, cutter stamps and trays are mirrored by default 
 | `web/picture.js` | Reads an uploaded image into brightness for `src/trace.js` |
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
-| `web/drawing.js`, `web/model.js` | Flat preview and 3D view |
+| `web/drawing.js`, `web/model.js` | Flat preview and 3D view, which shows the parts of a tray in different colors |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
 When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to. `npm test` fails if one is missing.
