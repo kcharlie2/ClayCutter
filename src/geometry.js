@@ -4,7 +4,7 @@ import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
 import { asInk } from './pieces.js';
 import { steps, wallProfile } from './profile.js';
-import { scallop, around } from './scallop.js';
+import { scallops, around } from './scallop.js';
 
 const C = ClipperLib, U = 1000;
 const NZ = C.PolyFillType.pftNonZero, EO = C.PolyFillType.pftEvenOdd;
@@ -167,6 +167,64 @@ function stampPart(o, z0, relief, art) {
   return sloped(levels, z => (z >= top ? art : offset(art, o.stampTaper / 2 * (top - z) / relief)));
 }
 
+// ---------- scallops ----------
+/**
+ * Scallops the outer edges of `base`. They only add to it.
+ * @returns the edge; how long the longest one was before, in mm; and what carries points on the old edges to the new ones
+ */
+function scalloped(o, base) {
+  const plain = C.Clipper.CleanPolygons(union(outers(base), []), 20).filter(p => p.length > 2), mm = plain.map(p => p.map(q => [q.X / U, q.Y / U]));
+  const long = Math.max(0, ...mm.map(around));
+  if (!o.scallops || !long) return { edge: base, long, moves: [] };
+  const made = mm.map(p => scallops(p, Math.max(3, Math.round(o.scallopCount * around(p) / long)), o.scallopPuff / 100));
+  const bumps = made.map(m => m.edge.map(([x, y]) => ({ X: Math.round(x * U), Y: Math.round(y * U) })));
+  return { edge: union(outers(union(plain, bumps)), []), long, moves: made.map(m => m.move) };
+}
+/**
+ * Scallops the outermost line of a cutter. Lines that end on it are carried along, so they still meet it.
+ * @param lines [{ closed, p }] cut along their middle, and `thin` [[piece, width]] closed shapes that are the wall themselves
+ */
+function scallopLines(o, lines, thin, shape) {
+  const line = [];
+  for (const [edge] of pieces(union(outers(shape(o.wall)), []))) {
+    // The middle of the outermost wall, which is as thick as it was drawn when it is a closed shape.
+    const own = thin.find(([pc]) => C.Clipper.Area(pc[0]) > 0.8 * C.Clipper.Area(edge) && areaOf(cut([pc[0]], [edge])) < 0.01 * C.Clipper.Area(edge));
+    // A line that does not close has nothing inside it, only specks.
+    for (const p of offset([edge], -(own ? own[1] : o.wall) / 2)) if (C.Clipper.Area(p) > 0.3 * C.Clipper.Area(edge)) line.push({ p, own });
+  }
+  const { edge, long, moves } = scalloped(o, line.map(l => l.p));
+  if (!moves.length) return { long, lines, thin };
+  const carry = (q, reach) => { for (const move of moves) { const r = move([q.X / U, q.Y / U], reach); if (r) return { X: Math.round(r[0] * U), Y: Math.round(r[1] * U) }; } return null; };
+  const near = Math.max(0.3, o.wall / 2), kept = [];
+  for (const { closed, p } of lines) {
+    // Drop the stretches that run along the old edge, and keep the rest as open lines.
+    const n = p.length, on = p.map(q => carry(q, near)), last = closed ? n : n - 1;
+    const along = i => { const a = p[i], b = p[(i + 1) % n]; return on[i] && on[(i + 1) % n] && [0.25, 0.5, 0.75].every(t => carry({ X: a.X + t * (b.X - a.X), Y: a.Y + t * (b.Y - a.Y) }, near)); };
+    const gone = Array.from({ length: last }, (_, i) => !!along(i));
+    if (!gone.includes(true)) { kept.push({ closed, p: p.map((q, i) => on[i] ?? q) }); continue; }
+    const first = closed ? gone.indexOf(true) + 1 : 0; let run = null;
+    for (let j = 0; j < last; j++) {
+      const i = (first + j) % n, k = (i + 1) % n;
+      if (gone[i]) { run = null; continue; }
+      if (!run) kept.push({ closed: false, p: run = [on[i] ?? p[i]] });
+      run.push(on[k] ?? p[k]);
+    }
+  }
+  const walls = [];
+  for (const [pc, w] of thin) {
+    const own = line.filter(l => l.own?.[0] === pc).length > 0;
+    const moved = own ? pc.map(p => p.flatMap((a, i) => { // points close together, so the new curve is followed
+      const b = p[(i + 1) % p.length], m = Math.max(1, Math.ceil(Math.hypot(b.X - a.X, b.Y - a.Y) / (0.5 * U)));
+      return Array.from({ length: m }, (_, j) => { const q = { X: a.X + (b.X - a.X) * j / m, Y: a.Y + (b.Y - a.Y) * j / m }; return carry(q, 0.75 * w) ?? { X: Math.round(q.X), Y: Math.round(q.Y) }; });
+    })) : pc;
+    if (!own) { walls.push([pc, w]); continue; }
+    const ring = offset(edge, w / 2, J.jtRound, E.etClosedLine).concat(moved);
+    for (const q of pieces(tidy(union(ring, []), 0.02))) walls.push([q, w]);
+  }
+  if (line.some(l => !l.own)) kept.push(...edge.map(p => ({ closed: true, p })));
+  return { long, lines: kept, thin: walls };
+}
+
 // ---------- trays ----------
 /** The flat bottom of a tray, and the design to press into it. */
 function trayArt(o, art) {
@@ -182,18 +240,10 @@ function trayArt(o, art) {
   }
   return { base, design: union(design, []) };
 }
-/** The outer edge of part 2, with its scallops, and how long the longest one is before them, in mm. */
-function trayEdge(o, base) {
-  const plain = union(outers(offset(base, o.trayRim)), []), mm = plain.map(p => p.map(q => [q.X / U, q.Y / U]));
-  const long = Math.max(...mm.map(around));
-  if (!o.scallops) return { edge: plain, long };
-  const bumps = mm.map(p => scallop(p, Math.max(3, Math.round(o.scallopCount * around(p) / long)), o.scallopPuff / 100).map(([x, y]) => ({ X: Math.round(x * U), Y: Math.round(y * U) })));
-  return { edge: union(outers(union(plain, bumps)), []), long };
-}
 /** Both parts, printed flat with the design facing up. */
 function trayParts(o, art) {
   if (!(o.trayRim > o.trayGap + 1)) throw Error('The offset for the angled edge must be at least 1 mm more than the gap between the parts.');
-  const notes = [], { base, design: all } = trayArt(o, art), { edge, long } = trayEdge(o, base);
+  const notes = [], { base, design: all } = trayArt(o, art), { edge, long } = scalloped(o, union(outers(offset(base, o.trayRim)), []));
   if (o.trayShape === 'outline' && pieces(base).some(isLineArt)) notes.push('The outermost line of this drawing does not close, so the tray is only as wide as the line. Close the line, or choose a round or rectangular tray.');
   // Keep the design a little inside the edge, and drop slivers.
   const design = offset(offset(both(all, offset(base, -1)), -0.05), 0.05), some = areaOf(design) > 0.2 * U * U;
@@ -263,8 +313,8 @@ function plan(src, o) {
   // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
   const solids = []; let base, top, edge, raised, long = 0, drawn = 0;
   if (cutter) {
-    const lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
-    const thin = [];
+    let lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
+    let thin = [];
     for (const pc of pieces(place(src.fills))) (o.fillMode === 'drawn' || o.fillMode !== 'trace' && isLineArt(pc)) ? thin.push([pc, meanWidth(pc)]) : lines.push(...pc.map(p => ({ closed: true, p })));
     if (thin.length) drawn = thin.reduce((s, [pc, w]) => s + w * Math.abs(areaOf(pc)), 0) / thin.reduce((s, [pc]) => s + Math.abs(areaOf(pc)), 0);
     let shape = t => {
@@ -275,6 +325,9 @@ function plan(src, o) {
       for (const [pc, w] of thin) r = r.concat(t > o.wall ? offset(pc, (t - o.wall) / (B - o.wall) * Math.max(0, B - w) / 2) : t < o.wall ? offset(pc, Math.max((t / o.wall - 1) / 2, -0.35) * w) : pc);
       return union(r, []);
     };
+    const found = scallopLines(o, lines, thin, shape);
+    ({ long, lines, thin } = found);
+    if (o.scallops && !long) notes.push('The outermost line of this drawing does not close, so it has no scallops.');
     if (o.outlineOnly) {
       drawn = 0;
       const sil = union(outers(shape(o.wall)), []), mid = offset(sil, -o.wall / 2);
@@ -301,6 +354,7 @@ function plan(src, o) {
     let art = place(src.art);
     if (o.type === 'stamp') {
       base = o.plate === 'follow' ? join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6) : plateAround(art, o.plate, o.plateMargin * U);
+      ({ edge: base, long } = scalloped(o, base));
       top = o.plateHeight + o.relief;
       solids.push(upright(o.plateHeight, base), raised = stampPart(o, o.plateHeight, o.relief, art));
     } else {
@@ -313,6 +367,7 @@ function plan(src, o) {
         line = line.concat(mid); keep = keep.concat(w ? both(offset([pc[0]], -1.35 * w), offset(mid, -gap)) : offset(mid, -gap));
       }
       line = outers(union(line, [])); // only the outermost boundary cuts
+      ({ edge: line, long } = scalloped(o, line));
       keep = union(keep, []);
       const whole = art;
       if (!outside) art = offset(offset(both(art, keep), -0.12), 0.12);
@@ -333,7 +388,7 @@ function plan(src, o) {
 /** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
 export const checkThin = (src, o) => plan(src, o).thin();
 
-/** The same, with how long the edge of a tray is before scallops, in mm. */
+/** The same, with how long the outer edge is before scallops, in mm. */
 export function check(src, o) {
   const { thin, long } = plan(src, o);
   return { thin: thin(), long };

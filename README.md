@@ -5,7 +5,9 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
 - **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
-- **tray**: two flat plates for a tray with an angled edge. Part 1 is the flat bottom, and part 2 fits around it with a small gap and reaches out by an offset. Cut the clay around both, put it on foam, lift part 2 off and push part 1 down: the foam turns the edge up. Part 1 can carry a design that comes out raised or sunken, and part 2 can have a scalloped edge.
+- **tray**: two flat plates for a tray with an angled edge. Part 1 is the flat bottom, and part 2 fits around it with a small gap and reaches out by an offset. Cut the clay around both, put it on foam, lift part 2 off and push part 1 down: the foam turns the edge up. Part 1 can carry a design that comes out raised or sunken.
+
+The outer edge of any of them can be scalloped.
 
 ## Website
 
@@ -44,7 +46,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
 | Shape a tray | `--type tray --tray-rim 15` sets the offset for the angled edge, and `--tray-gap 0.3` the gap between the parts. `--tray-shape round\|rect --tray-margin 10` goes around the drawing instead of using its outermost line |
 | Put a design in a tray | `--tray-design raised\|sunken`, `--tray-depth 2` |
-| Scallop the edge of a tray | `--scallops --scallop-count 16 --scallop-puff 60` |
+| Scallop the outer edge | `--scallops --scallop-count 16 --scallop-puff 60`. This is the outermost line of a cutter, the plate of a stamp, the outer cutter of a cutter stamp, or part 2 of a tray |
 | Choose which parts of a tray to make | `--tray-parts beside\|nested\|one\|two` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
@@ -62,7 +64,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Taper | off | off | off |
 | Printer, nozzle, filament | H2D, 0.4 mm, Bambu PLA Basic | same | same |
 
-A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design or scallops.
+A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design. Scallops are off for every type.
 
 They are all in `src/options.js`.
 
@@ -100,7 +102,7 @@ Pressing flips a shape. Stamps, cutter stamps and trays are mirrored by default 
 | `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
 | `src/profile.js` | Side view of the cutting wall: fillet, taper and edge |
-| `src/scallop.js` | Scallops along the edge of a tray |
+| `src/scallop.js` | Scallops along an outline |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
 | `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |

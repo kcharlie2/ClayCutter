@@ -167,3 +167,24 @@ test('scallops stay outside the offset, as many and as puffy as asked', () => {
     assert.ok(slice(m, 2) > slice(tray(o), 2) + 100);
   }
 });
+test('every type can have a scalloped edge, and its size and inner lines stay', () => {
+  const far = m => { let r = 0; for (let i = 0; i < m.positions.length; i += 3) r = Math.max(r, Math.hypot(m.positions[i], m.positions[i + 1])); return r; };
+  const o = { scallops: true, scallopCount: 12, scallopPuff: 100, wall: 1, edge: 1, borderWidth: 1, fillet: 0, handles: 'none', plateMargin: 3 }, h = r => Math.PI * r / 12;
+  near(far(make(circle, { ...o, type: 'cutter', x: 80 })), 40 + h(40) + 0.5, 0.1);
+  near(far(make(circle, { ...o, type: 'stamp', x: 80 })), 43 + h(43), 0.1);
+  near(far(make(circle, { ...o, type: 'cutterstamp', x: 80 })), 39 + h(39) + 0.5, 1.1);
+  assert.equal(+make(circle, { ...o, x: 80 }).size[0].toFixed(2), 80);
+  // A line across the middle is carried out to the scallops, so the cutter stays in one piece.
+  const split = svg(`<circle cx="50" cy="50" r="40" ${line}/><path d="M50 10V90" ${line}/>`), m = make(split, { ...o, x: 80, scallopCount: 13 });
+  assert.equal(m.pieces, 1);
+  // The same drawing with its line as a filled shape keeps the thickness it was drawn with.
+  const thin = make(svg('<path fill-rule="evenodd" d="M10 50A40 40 0 1 1 90 50A40 40 0 1 1 10 50ZM12 50A38 38 0 1 0 88 50A38 38 0 1 0 12 50Z"/>'), { ...o, x: 80 });
+  near(far(thin), 39 + h(39) + 1, 0.15);
+});
+test('a corner gets a scallop of its own, and opposite sides match', () => {
+  const m = make(svg('<rect width="100" height="60"/>'), { type: 'stamp', plate: 'rect', plateMargin: 0, x: 100, scallops: true, scallopCount: 16, scallopPuff: 100 });
+  let [x0, x1, y0, y1] = [0, 0, 0, 0]; const p = m.positions;
+  for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+  near(x0, -x1, 0.05); near(y0, -y1, 0.05); assert.ok(x1 > 55 && x1 < 62);
+  assert.match(make(svg(`<path d="M0 0L50 60L100 0" ${line}/>`), { scallops: true, handles: 'none' }).notes.join(), /does not close/);
+});
