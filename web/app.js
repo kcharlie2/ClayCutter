@@ -12,6 +12,8 @@ import { createModelView } from './model.js';
 import { growth, guide, hasPicture } from './guide.js';
 import { createRib } from './rib/app.js';
 import * as ribGuide from './rib/guide.js';
+import { createText } from './text/app.js';
+import * as textGuide from './text/guide.js';
 
 const $ = id => document.getElementById(id);
 const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 'default' });
@@ -53,7 +55,8 @@ const fresh = type => ({
   ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])),
 });
 let type = DEFAULT_TYPE, all = Object.fromEntries(TYPES.map(t => [t, fresh(t)]));
-let ribOn = false; // making a rib, which has its own drawing board and settings in web/rib/; `type` keeps the last of the others
+const OWN = ['rib', 'text']; // these have their own settings and previews, in web/rib/ and web/text/. Ids on the page start with the same word
+let own = ''; // which of those is being made, if any; `type` keeps the last of the others
 let drawing = null; // { name, at, full, sizes, pieces, on, empty }: the whole drawing's sizes, those of the parts in use, and which are
 let model = null; // { positions, size, name, type, key }
 let busy = false;
@@ -62,7 +65,7 @@ function restore() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
     if (TYPES.includes(d.type)) type = d.type;
-    ribOn = d.rib === true;
+    own = d.rib === true ? 'rib' : OWN.includes(d.own) ? d.own : ''; // rib: from when that was the only one
     for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t]?.[k] === typeof all[t][k]) all[t][k] = d.all[t][k];
     if (!(d.v >= 1)) { // from when tapers were the extra thickness in mm, and rollers started without one
       for (const s of Object.values(all)) for (const [id, high] of [['wallTaper', s.bladeHeight], ['stampTaper', s.relief]]) s[id] = Math.min(OPTIONS[id].max, Math.round(Math.atan(s[id] / 2 / high) * 1800 / Math.PI) / 10) || 0;
@@ -78,7 +81,7 @@ function restore() {
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
-function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 3, type, rib: ribOn, all })); } catch { /* storage is optional */ } }
+function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 3, type, own, all })); } catch { /* storage is optional */ } }
 
 // Sizes follow the drawing: keep the longest side, or start from the default one.
 function fitSize(t) {
@@ -116,7 +119,7 @@ function change(id, value) {
     id = 'scallopCount'; value = Math.min(Math.max(Math.round(long / value), min), max);
   }
   const s = all[type], n = drawing?.sizes[type].natural;
-  if (id === 'type') { ribOn = value === 'rib'; if (!ribOn) type = value; }
+  if (id === 'type') { own = OWN.includes(value) ? value : ''; if (!own) type = value; }
   else {
     if (id === 'sizing' && drawing && value !== s.sizing) { // carry the size over
       if (value === 'scale') s.scale = s[s.axis] / n[s.axis === 'x' ? 0 : 1] || 1;
@@ -134,17 +137,22 @@ function change(id, value) {
 }
 
 // ---------- page ----------
-const RIB = 'rib-'; // what the ids of its inputs start with
+const split = id => OWN.filter(name => id.startsWith(`${name}-`)).map(name => [name, id.slice(name.length + 1)])[0]; // 'rib-hole' to ['rib', 'hole'], and nothing for the other types
 const popup = createPopup($('form'), {
-  has: id => (id.startsWith(RIB) ? ribGuide.hasPicture(id.slice(RIB.length)) : hasPicture(id)),
-  draw: (id, of) => (of === 'rib' || id.startsWith(RIB) ? ribGuide.guide(id.slice(RIB.length), rib.made()) : guide(id, of ?? type, { ...all[type], scallopSpacing: spacing(), ...drawing?.tracing })),
+  has(id) { const [name, rest] = split(id) ?? []; return name ? { rib: ribGuide, text: textGuide }[name].hasPicture(rest) : hasPicture(id); },
+  draw(id, of) {
+    const [name, rest] = OWN.includes(of) ? [of, ''] : split(id) ?? [];
+    if (name === 'rib') return ribGuide.guide(rest, parts.rib.made());
+    if (name === 'text') { const { type, settings } = parts.text.now(); return textGuide.guide(rest, type, settings); }
+    return guide(id, of ?? type, { ...all[type], scallopSpacing: spacing(), ...drawing?.tracing });
+  },
 });
 const roundFor = id => (id === 'x' || id === 'y' ? tenths : small);
 const row = (sizes, unit) => `${sizes.map(n => (unit === 'in' ? tenths(n) : +n.toFixed(1))).join(' × ')} ${unit}`;
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
-  for (const [name, value] of [['type', ribOn ? 'rib' : type], ['sizing', s.sizing]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
+  for (const [name, value] of [['type', own || type], ['sizing', s.sizing]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
   const shows = { ...s, scallopSpacing: spacing() };
   for (const id of ['x', 'y', 'scale', 'lock', 'mirror', 'scallopSpacing', ...Object.keys(OPTIONS)]) {
     const e = $(id);
@@ -166,7 +174,7 @@ function render() {
   $('save-bambu').textContent = `Download for Bambu ${name}`;
   for (const e of document.querySelectorAll('[data-print]')) e.textContent = print[e.dataset.print];
   showMode();
-  if (ribOn) { rib.printerChanged(); return popup.refresh(); }
+  if (own) { parts[own].printerChanged(); return popup.refresh(); }
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : type === 'tray' ? 'Off: the model matches your drawing, so the clay comes out flipped when the design faces down.' : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
@@ -187,15 +195,18 @@ function render() {
   showState();
   checkWalls();
 }
-/** Shows the parts of the page for a rib, or those for the other types. */
+/** Shows the parts of the page for a rib or text stamp, or those for the other types. */
+let shownOwn = '';
 function showMode() {
-  if ($('rib-fields').hidden !== ribOn) return;
+  if (shownOwn === own) return;
+  shownOwn = own;
   const chosen = document.querySelector('[name=type]:checked'), was = chosen.getBoundingClientRect().top;
-  for (const id of ['drawing', 'art-fields', 'model', 'make', 'thin']) $(id).hidden = ribOn;
-  for (const id of ['rib-drawing', 'rib-fields', 'rib-model', 'rib-bar']) $(id).hidden = !ribOn;
-  $('art-fields').disabled = ribOn; $('rib-fields').disabled = !ribOn; // or the browser refuses to submit the form over a number nobody can see
-  $(ribOn ? 'rib-result' : 'result').append($('usb'));
-  rib.show(ribOn);
+  for (const id of ['drawing', 'art-fields', 'model', 'make', 'thin']) $(id).hidden = !!own;
+  for (const name of OWN) for (const id of ['drawing', 'fields', 'model', 'bar']) $(`${name}-${id}`).hidden = own !== name;
+  $('art-fields').disabled = !!own; for (const name of OWN) $(`${name}-fields`).disabled = own !== name; // or the browser refuses to submit the form over a number nobody can see
+  $(own ? `${own}-result` : 'result').append($('usb'));
+  document.body.dataset.own = own;
+  for (const name of OWN) parts[name].show(own === name);
   scrollBy(0, chosen.getBoundingClientRect().top - was); // on a phone the preview above is not equally tall
 }
 // Looks for walls that are too thin for the nozzle, a moment after the last change.
@@ -355,7 +366,7 @@ async function make() {
 }
 
 // ---------- events ----------
-$('form').addEventListener('submit', e => { e.preventDefault(); if (ribOn) rib.download(); else make(); });
+$('form').addEventListener('submit', e => { e.preventDefault(); if (own) parts[own].download(); else make(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const inch = t.dataset.inch, id = inch || t.dataset.id || (t.type === 'radio' ? t.name : t.id);
   if (TRACING.includes(id)) return changeTracing(id, t.type === 'checkbox' ? t.checked : +t.value);
@@ -365,7 +376,7 @@ $('form').addEventListener('input', ({ target: t }) => {
 // Up and down in an inch box: a whole inch at a time would be far too much.
 $('form').addEventListener('keydown', e => {
   const id = e.target.dataset.inch, turn = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-  if (!id || !turn || id.startsWith(RIB)) return;
+  if (!id || !turn || split(id)) return;
   e.preventDefault();
   const step = roundFor(id) === tenths ? 0.1 : 0.01;
   e.target.value = +Math.max(+e.target.min, +e.target.value + turn * step).toFixed(3);
@@ -374,7 +385,7 @@ $('form').addEventListener('keydown', e => {
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
 $('example').addEventListener('change', e => { const p = e.target.value; if (p) openExample(p); e.target.value = ''; });
-$('reset').addEventListener('click', () => { if (ribOn) return rib.reset(); all[type] = fresh(type); for (const t of TYPES) for (const id of PRINTER) all[t][id] = all[type][id]; if (drawing) fitSize(type); remember(); render(); });
+$('reset').addEventListener('click', () => { if (own) return parts[own].reset(); all[type] = fresh(type); for (const t of TYPES) for (const id of PRINTER) all[t][id] = all[type][id]; if (drawing) fitSize(type); remember(); render(); });
 $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
@@ -401,21 +412,23 @@ $('save-bambu').addEventListener('click', async () => {
 });
 let depth = 0;
 const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.body.classList.toggle('drag', depth > 0); };
-addEventListener('dragenter', e => { e.preventDefault(); drag(true); });
-addEventListener('dragleave', () => drag(false));
-addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) (ribOn ? rib.openFile : openFile)(f); });
+const filed = e => e.dataTransfer.types.includes('Files'); // rather than some words being moved within the text of a stamp
+addEventListener('dragenter', e => { if (!filed(e)) return; e.preventDefault(); drag(true); });
+addEventListener('dragleave', e => { if (filed(e)) drag(false); });
+addEventListener('dragover', e => { if (filed(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (!filed(e)) return; e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) (own ? parts[own].openFile : openFile)(f); });
 { const watch = new ResizeObserver(drawFlat); watch.observe($('flat')); watch.observe($('surface')); }
 
 const printing = () => Object.fromEntries(PRINTER.map(id => [id, all[type][id]]));
-const rib = createRib({
+const shared = {
   printing, give, changed: () => popup.refresh(),
-  async giveBambu(rib, name) {
+  async giveBambu(model, name) {
     const print = printing();
-    give(await toBambu(rib, { ...print, name }), 'model/3mf', name + bambuEnding(print));
+    give(await toBambu(model, { ...print, name }), 'model/3mf', name + bambuEnding(print));
     $('usb').open = true;
   },
-});
+};
+const parts = { rib: createRib(shared), text: createText(shared) };
 
 restore(); render();
 openExample(FIRST);

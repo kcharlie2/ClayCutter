@@ -27,8 +27,7 @@
 #rib-see .seg { border-color: #ffffff90; background: var(--stage); flex: 0 1 290px; grid-template-columns: 1.6fr 1fr 1fr; } #rib-see .seg label + label { border-color: #ffffff90; } #rib-see .seg label { padding-inline: 10px; }
 #rib-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .field > .seg, .field > span:first-child { grid-column: 1 / -1; } .field > .seg { margin-top: 6px; }
-#rib-bar { display: flex; flex-wrap: wrap; gap: 8px; } #rib-bar button { flex: 1 1 auto; } #rib-bar #rib-save { flex-basis: 100%; font-size: 18px; min-height: 50px; }
-#rib-drawing button:disabled, #rib-bar button:disabled { opacity: .45; }
+#rib-drawing button:disabled { opacity: .45; }
 #guide-art .rib :is(.solid, .far) { fill-rule: evenodd; } #guide-art .rib .clay { fill: var(--soft); opacity: .28; }
 
 @media (max-width: 760px) { #rib-flat { flex: none; height: 56svh; } }

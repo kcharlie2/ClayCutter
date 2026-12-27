@@ -6,6 +6,10 @@ import { DEFAULTS } from '../src/rib/options.js';
 import { SHAPES } from '../src/rib/shapes.js';
 import { sample } from '../src/rib/line.js';
 import { outline, ribMesh } from '../src/rib/rib.js';
+import { readFileSync } from 'node:fs';
+import { makeStamp, readFont } from '../src/text/index.js';
+import { layOut } from '../src/text/plate.js';
+import { FONTS } from '../web/text/fonts.js';
 
 // Reads a zip back through its index.
 function unzip(bytes) {
@@ -55,6 +59,20 @@ test('Bambu Studio file: the model is whole, on the bed and safely named', async
     await assert.rejects(make([over, 40, 20]), /too big/);
     const at = unzip(await make([over - 10, 40, 20]))['3D/3dmodel.model'].match(/<item .*0 1 (\S+ \S+) 0"/)[1];
     assert.equal(at.split(' ').map(v => Math.round(v)).join(' '), middle);
+  }
+});
+test('Bambu Studio file: a list of text stamps goes on one plate, each whole and apart', async () => {
+  const { url } = FONTS[0], b = readFileSync(new URL(url)), font = readFont(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  for (const style of ['flat', 'balloon']) {
+    const models = ['Sage', 'Mint', 'Thyme', 'Dill'].map(t => makeStamp(font, t, { letterSize: 20, style })), all = layOut(models, 150);
+    assert.ok(all.overall[0] <= 150 && all.overall[1] > models[0].overall[1] * 1.9);
+    const mesh = unzip(await toBambu(all, { printer: 'h2d', nozzle: '0.4', filament: 'bambu', name: 'herbs' }))['3D/Objects/object_1.model'];
+    const faces = [...mesh.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(m => m.slice(1).map(Number));
+    assert.ok(whole(faces)); assert.ok(faces.every(([a, b, c]) => a !== b && b !== c && a !== c), style);
+    let at = 0; // the box around each one, in the order they were laid out
+    const boxes = models.map(m => { const p = all.positions.subarray(at, at += m.positions.length), of = k => { let lo = Infinity, hi = -Infinity; for (let i = k; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); } return [lo, hi]; }; return [of(0), of(1)]; });
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach(c => assert.ok([0, 1].some(k => a[k][0] >= c[k][1] + 5.9 || c[k][0] >= a[k][1] + 5.9))));
+    for (const k of [0, 1]) assert.ok(Math.abs(Math.max(...boxes.map(c => c[k][1])) - all.overall[k] / 2) < 0.01);
   }
 });
 test('Bambu Studio file: a rib is whole and lies on the bed', async () => {

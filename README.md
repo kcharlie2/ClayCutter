@@ -11,6 +11,7 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 The outer edge of any of them but the roller can be scalloped.
 
 - **rib**, on the website only: the flat tool that shapes the outside of a pot on the wheel. One edge is cut to a line that you draw on the page or upload, the bottom rests on the wheel, and the clay takes the shape as it spins.
+- **text stamp**, on the website only: typed text that stands up from a plate, backwards, so it presses the right way round. The same text stands out on the back inside a border, readable, so you can see where you are stamping. It can also be just the letters, for signs and shelf lettering.
 
 ## Website
 
@@ -22,6 +23,14 @@ A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shap
 - A taper on one side prints flat on the bed. One on both sides needs supports.
 - A rib held at an angle to the clay makes curves shallower than drawn. Set the angle to see the pot you would get.
 - An SVG with a width in mm, cm or inches keeps its size. Anything else takes the height of the pot that is open.
+
+**Text stamp**, under Make a, has a text box instead of a drawing. The model updates as you type.
+
+- Any letters can be **bold**, *italic* or underlined. The page uses the font's own bold and italic where it has them, and otherwise thickens or slants the letters.
+- 15 fonts come with the site, from the open source [Fontsource](https://fontsource.org) packages. A TTF, OTF or WOFF file can be uploaded or dropped on the page, and Chrome and Edge on a computer can list the installed ones.
+- **Balloon** letters are rounded like a foil balloon cut in half, with every stroke rising to the same height. On a stamp the rounded tops sit on straight sides, up to the letter depth.
+- **One stamp per line** makes a whole list at once. The STLs come in a zip, and the file for Bambu Studio has them all on one plate.
+- The letter height is the span of all the capitals: 10 mm for a stamp and 80 mm for letters only, to start with. The settings are in `src/text/options.js`.
 
 ```sh
 npm install
@@ -125,6 +134,10 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `src/rib/rib.js`, `src/rib/pot.js` | The rib's outline and closed mesh, and the pot it leaves behind |
 | `src/rib/from-drawing.js` | Finds lines in an SVG or a picture |
 | `src/rib/options.js`, `src/rib/shapes.js` | Settings of a rib with their limits, and the shapes to start from |
+| `src/text/text.js` | Reads a font and lays out text as outlines, with bold, italic and underline |
+| `src/text/geometry.js`, `src/text/balloon.js` | Those outlines to a closed mesh, and the rounded surface of balloon letters |
+| `src/text/plate.js` | Lays a list of stamps out on one plate |
+| `src/text/options.js` | Settings of a text stamp with their defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
 | `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |
 | `bin/clay-cutter.js` | Command line tool |
@@ -138,8 +151,13 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `web/rib/app.js` | What the page does while making a rib: settings, undo, uploads and downloads. `web/app.js` switches to it |
 | `web/rib/editor.js`, `web/rib/model.js` | The drawing board, and the 3D view of the rib and the pot |
 | `web/rib/guide.js`, `web/rib/style.css` | The pictures of a rib's inputs, and the styles only a rib needs |
+| `web/text/app.js` | What the page does while making a text stamp: settings, updates and downloads. `web/app.js` switches to it |
+| `web/text/editor.js` | The text box, with its bold, italic and underline buttons |
+| `web/text/font-list.js`, `web/text/fonts.js` | The font picker, and the fonts that come with the site |
+| `web/text/drawing.js`, `web/text/model.js`, `web/text/worker.js` | The flat preview, the 3D view, and making models in the background |
+| `web/text/controls.js`, `web/text/guide.js`, `web/text/style.css` | Which sliders a text stamp has, the pictures of its inputs, and the styles only it needs |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
-When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to, or in `web/rib/guide.js` for a rib. `npm test` fails if one is missing.
+When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to, or in `web/rib/guide.js` for a rib and `web/text/guide.js` for a text stamp. `npm test` fails if one is missing.
 
 `src/` uses no Node-only features, so the website runs the same code. Fillets, tapers and cutting edges are sloped surfaces that run from one outline to the next, within 0.005 mm of the true curve. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.
