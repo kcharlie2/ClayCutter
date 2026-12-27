@@ -3,7 +3,7 @@ import { toStl } from '../src/stl.js';
 import { toBambu, PRINTERS } from '../src/bambu.js';
 import { GROUPS, NEEDS, PRINTER } from './controls.js';
 import { growth } from './guide.js';
-import { rollerSize } from '../src/roller.js';
+import { rollerSize, tiles } from '../src/roller.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
 import { isPicture, readPicture } from './picture.js';
@@ -17,7 +17,7 @@ const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 
 const SHOWS = {
   '../examples/10-stamped-border.svg': { type: 'cutterstamp', outerBorder: 'stamp' },
   '../examples/11-snowflake-tray.svg': { type: 'tray', trayShape: 'outline', trayDesign: 'raised', scallops: true },
-  '../examples/12-vine-roller.svg': { type: 'roller', rollerAround: 'width', rollerRepeat: 1, rollerGap: 0 },
+  '../examples/12-vine-roller.svg': { type: 'roller', rollerAround: 'width', rollerRepeat: 1, rollerRows: 1, rollerGap: 0, rollerRowGap: 0 },
 };
 const FIRST = '../examples/06-flower.svg';
 const STORE = 'clay-cutter-maker';
@@ -62,11 +62,12 @@ function restore() {
       const saved = d.all.roller?.stampTaper;
       if (!(saved > 0)) all.roller.stampTaper = defaultFor('stampTaper', 'roller');
     }
+    if (!(d.v >= 2) && all.roller.rollerEnds === 3) all.roller.rollerEnds = 0; // the old default, which would cut a tiled pattern off short of the ends
     const { space } = d.all.cutterstamp; // from when this was a setting of its own
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
-function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 1, type, all })); } catch { /* storage is optional */ } }
+function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 2, type, all })); } catch { /* storage is optional */ } }
 
 // Sizes follow the drawing: keep the longest side, or start from the default one.
 function fitSize(t) {
@@ -97,7 +98,7 @@ const modelKey = o => keyOf({ ...o, ...Object.fromEntries(PRINTER.map(id => [id,
 let long = 0;
 const spacing = () => long / all[type].scallopCount;
 function change(id, value) {
-  if (id === 'scallopCount' || id === 'rollerRepeat') value = Math.round(value);
+  if (['scallopCount', 'rollerRepeat', 'rollerRows'].includes(id)) value = Math.round(value);
   if (id === 'scallopSpacing') {
     const { min, max } = OPTIONS.scallopCount;
     if (!(value > 0 && long > 0)) return;
@@ -190,9 +191,10 @@ function drawFlat() {
   const s = all[type], size = sizeNow();
   if (!size.some(v => v > 0) || size.some(v => !(v >= 0))) return;
   const many = usable().length > 1;
-  const roller = type === 'roller' ? rollerSize(s, size) : null, across = roller && !roller.error && 2 * roller.radius;
-  const step = preview.draw({ full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
-  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${across > 0 ? ` Goes around a roller ${row([across], 'mm')} (${row([across], 'in')}) across.` : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  const r = type === 'roller' ? rollerSize(s, size) : null, roller = r && r.length > 0 && Math.max(r.around, r.length) < 1e4 && Math.min(r.pitch, r.rise) > 0 ? r : null, across = roller && row([2 * roller.radius], 'mm') + ` (${row([2 * roller.radius], 'in')})`;
+  const turned = s.rollerAround === 'height';
+  const step = preview.draw({ roller: roller && { ...roller, tiles: tiles(roller), turned }, full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
+  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${roller ? ` This is the surface unrolled flat, once around a roller ${across} across. Its left and right edges meet.${roller.columns > roller.asked ? ` It has ${roller.columns} columns, as shifted ones only meet up when their number is even.` : ''}${roller.error ? ` ${roller.error}` : ''}` : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
 }
 function showState() {
   let key = null;

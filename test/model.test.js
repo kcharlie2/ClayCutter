@@ -221,12 +221,12 @@ test('the top edge of a stamp is rounded, on top of any taper', () => {
   assert.doesNotMatch(m.notes.join(), /ridge/); assert.match(makeModel(circle, { type: 'stamp', topRound: 1.5 }).notes.join(), /ridge/);
 });
 const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10, relief: 2, stampTaper: 0, ...o });
+// The share of the surface that faces down at more than 47 degrees from upright, above the bed.
+const hang = m => { let steep = 0, all = 0; const p = m.positions; for (let i = 0; i < p.length; i += 9) {
+  const [a, b] = [3, 6].map(k => [0, 1, 2].map(j => p[i + k + j] - p[i + j])), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...n);
+  all += size; if (Math.max(p[i + 2], p[i + 5], p[i + 8]) > 0.01 && -n[2] / size > Math.sin(47 * Math.PI / 180)) steep += size;
+} return steep / all; };
 test('a roller prints without supports: nothing hangs out further than 45 degrees by default', () => {
-  // The share of the surface that faces down at more than 47 degrees from upright, above the bed.
-  const hang = m => { let steep = 0, all = 0; const p = m.positions; for (let i = 0; i < p.length; i += 9) {
-    const [a, b] = [3, 6].map(k => [0, 1, 2].map(j => p[i + k + j] - p[i + j])), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...n);
-    all += size; if (Math.max(p[i + 2], p[i + 5], p[i + 8]) > 0.01 && -n[2] / size > Math.sin(47 * Math.PI / 180)) steep += size;
-  } return steep / all; };
   for (const o of [{}, { topRound: 0.4 }]) for (const rollerPattern of ['raised', 'sunken']) {
     const m = make(bars, { type: 'roller', ...o, rollerPattern }); assert.ok(hang(m) < 0.0005, `${hang(m)}`); assert.doesNotMatch(m.notes.join(), /supports/);
   }
@@ -245,6 +245,23 @@ test('a roller: turning the drawing, repeats and blank space set its size', () =
   near(across({ rollerAround: 'height' })[0], 40, 0.1); assert.equal(long({ rollerAround: 'height' }), 110);
   assert.match(roller({ rollerAround: 'height' }).notes.join(), /hole is only 9.5 mm/);
   assert.throws(() => roller({ x: 20, rollerPattern: 'sunken' }), /mm across. Use a larger size/);
+});
+test('a roller: rows, columns and shifted columns', () => {
+  const dot = svg('<path d="M0 0H10V20H0Z"/>', 'viewBox="0 0 10 20"'), o = { x: 10, rollerRepeat: 6, rollerRows: 3, rollerGap: 5, rollerRowGap: 10, rollerEnds: 0, rollerHole: 0 };
+  const R = 90 / 2 / Math.PI, tube = Math.PI * R * R, one = ((R + 2) ** 2 - R * R) * 10 / 2 / R; // the end of one raised pattern
+  const m = roller(o, dot), s = roller({ ...o, rollerShift: 50 }, dot);
+  near(m.overall[2], 90, 0.01); near(m.volume, tube * 90 + 18 * one * 20, 30);
+  near(slice(m, 1), tube, 1); near(slice(m, 15), tube + 6 * one, 1);
+  // Shifted by half of 30 mm: cut through the middle at both ends, so as much stands out as before.
+  near(s.volume, m.volume, 10); near(slice(s, 1), tube + 3 * one, 1); near(slice(s, 89), tube + 3 * one, 1); near(slice(s, 15), tube + 3 * one, 1);
+  // Five shifted columns would leave two alike side by side, so there are six.
+  const odd = roller({ ...o, rollerRepeat: 5, rollerShift: 50 }, dot); near(odd.overall[0], s.overall[0], 0.01); assert.match(odd.notes.join(), /6 columns instead of 5/);
+  assert.doesNotMatch(roller({ ...o, rollerRepeat: 5 }, dot).notes.join(), /columns instead/);
+  assert.throws(() => roller({ x: 100, rollerRepeat: 20 }), /too big/);
+});
+test('a roller: patterns cut off at the ends print without supports', () => {
+  const dot = svg('<path d="M0 0H10V20H0Z"/>', 'viewBox="0 0 10 20"'), o = { type: 'roller', x: 10, rollerRepeat: 6, rollerRows: 2, rollerGap: 6, rollerRowGap: 6, rollerShift: 50 };
+  for (const rollerEnds of [0, 4]) for (const rollerPattern of ['raised', 'sunken']) assert.ok(hang(make(dot, { ...o, rollerEnds, rollerPattern })) < 0.0005, `${rollerEnds} ${rollerPattern}`);
 });
 test('a roller: a pattern that meets itself has no seam', () => {
   // A band all the way around is one smooth ring, whether or not it is tapered and rounded.
