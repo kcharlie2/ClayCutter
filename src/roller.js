@@ -7,7 +7,7 @@ const WALL = 1.5; // the least left around the hole, in mm
  * `repeat` is the part of the surface that comes back `times` around it, and `turns` how many
  * flats that part has. The pattern stands in `columns` around it and
  * `rows` along it, `pitch` and `rise` apart, over a height of `filled` between blank ends.
- * Every other column is `shift` higher.
+ * Every other column is `shift` higher. The `hole` is as wide as was `wanted`, or as there is room for.
  */
 export function rollerSize(o, size) {
   const [along, across] = o.rollerAround === 'height' ? [size[1], size[0]] : size, whole = n => Math.max(1, Math.round(n));
@@ -16,6 +16,7 @@ export function rollerSize(o, size) {
   const pitch = along + o.rollerGap, rise = across + o.rollerRowGap, filled = rise * rows;
   const around = pitch * columns, radius = around / 2 / Math.PI, length = filled + 2 * o.rollerEnds;
   const core = radius - (o.rollerPattern === 'sunken' ? o.relief : 0), room = Math.floor(4 * (core - WALL)) / 2;
+  const wanted = Math.round(2 * radius * o.rollerHole / 10) / 10, hole = room < 2 ? 0 : Math.min(wanted, room);
   const alike = part ? 2 : 1, repeat = { around: pitch * alike, columns: alike }, times = columns / alike;
   // Enough for a smooth surface, and to keep lines straight while this part is laid out as a ring.
   const smooth = Math.min(360, Math.max(90, Math.ceil(Math.PI / Math.acos(1 - Math.min(1, 0.004 / radius)))));
@@ -23,7 +24,7 @@ export function rollerSize(o, size) {
   const error = core < WALL ? `This roller would be only ${radius > 0 ? +(2 * radius).toFixed(1) : 0} mm across. Use a larger size, more columns or more space between them.`
     : length < 3 ? 'This roller would be under 3 mm long. Use a larger size or more rows.'
       : Math.max(around, length) > 1000 ? `This roller would be ${Math.round(2 * radius)} mm across and ${Math.round(length)} mm long, which is too big. The size is that of one pattern, so make it smaller or use fewer rows and columns.` : '';
-  return { around, asked, columns, rows, pitch, rise, filled, shift: part * rise, along, across, radius, length, repeat, times, turns, hole: room < 2 ? 0 : Math.min(o.rollerHole, room), error };
+  return { around, asked, columns, rows, pitch, rise, filled, shift: part * rise, along, across, radius, length, repeat, times, turns, wanted, hole, error };
 }
 
 /**

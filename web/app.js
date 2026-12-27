@@ -34,7 +34,7 @@ $('sizes').innerHTML = slider('x', 'Width (X)', 'mm', [1, 200, 0.5]) + slider('y
 $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend>${Object.entries(fields).map(([id, kind]) => {
   const { label, min, unit = 'mm' } = OPTIONS[id];
   if (!kind) return check(id, label);
-  if (Array.isArray(kind)) return slider(id, label, unit, [min, ...kind]) + (id === 'scallopCount' ? slider('scallopSpacing', 'Spacing', 'mm', [2, 60, 0.5]) : '');
+  if (Array.isArray(kind)) return slider(id, label, unit, [min, ...kind]) + (id === 'rollerHole' ? '<p class="hint" id="hole" role="status"></p>' : '') + (id === 'scallopCount' ? slider('scallopSpacing', 'Spacing', 'mm', [2, 60, 0.5]) : '');
   return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>${id === 'nozzle' ? '<p class="hint" id="thin" role="status"></p>' : ''}</div>`;
 }).join('')}</fieldset>`).join('');
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
@@ -62,12 +62,16 @@ function restore() {
       const saved = d.all.roller?.stampTaper;
       if (!(saved > 0)) all.roller.stampTaper = defaultFor('stampTaper', 'roller');
     }
-    if (!(d.v >= 2) && all.roller.rollerEnds === 3) all.roller.rollerEnds = 0; // the old default, which would cut a tiled pattern off short of the ends
+    if (d.v === 2 && all.roller.rollerEnds === 0) all.roller.rollerEnds = 3; // for a short while rollers started without a margin
+    if (!(d.v >= 3) && d.all.roller) { // from when the hole was in mm
+      const s = all.roller, across = s.sizing === 'size' ? 2 * rollerSize(s, [+s.x, +s.y]).radius : 0;
+      s.rollerHole = s.rollerHole === 8 || !(across > 0) ? defaultFor('rollerHole', 'roller') : Math.min(OPTIONS.rollerHole.max, Math.round(100 * s.rollerHole / across));
+    }
     const { space } = d.all.cutterstamp; // from when this was a setting of its own
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
-function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 2, type, all })); } catch { /* storage is optional */ } }
+function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 3, type, all })); } catch { /* storage is optional */ } }
 
 // Sizes follow the drawing: keep the longest side, or start from the default one.
 function fitSize(t) {
@@ -195,6 +199,7 @@ function drawFlat() {
   $('unrolled').hidden = !roller; // before drawing, as it takes room from the drawing
   const step = preview.draw({ full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
   if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  $('hole').textContent = !roller ? '' : roller.hole > 0 ? `${row([roller.hole], 'mm')} (${row([roller.hole], 'in')}) across${roller.hole < roller.wanted ? ', as wide as there is room for' : ''}.` : roller.wanted > 0 ? 'Left out, as this roller is too thin for it.' : 'None, so the roller is solid.';
   if (!roller) return;
   const squares = preview.drawRoller({ ...roller, tiles: tiles(roller), turned: s.rollerAround === 'height' });
   if (squares) $('surface-caption').textContent = `The roller's surface unrolled flat; the left and right edges meet. The roller is ${across} across, without the pattern. Grid squares are ${squares} mm.${roller.columns > roller.asked ? ` It has ${roller.columns} columns, as shifted ones only meet up when their number is even.` : ''}${roller.error ? ` ${roller.error}` : ''}`;

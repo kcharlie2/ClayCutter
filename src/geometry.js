@@ -182,19 +182,20 @@ function handleBars(sil, o) {
 
 // A solid part: its outline at each height, up to `top`. Between the heights in
 // `levels` its sides are straight slopes; a part without levels has upright sides.
+// `grow` is how far out the outline of a sloped part lies at a height, in mm.
 const upright = (top, paths) => ({ top, levels: [], at: () => paths });
-function sloped(levels, outlineAt) {
+function sloped(levels, grow, outlineAt) {
   const made = new Map();
   return {
-    top: levels.at(-1), levels,
+    top: levels.at(-1), levels, grow,
     at(z) { z = Math.max(z, levels[0]); if (!made.has(z)) made.set(z, outlineAt(z)); return made.get(z); },
   };
 }
-const wallPart = (o, z0, top, shape) => { const { levels, width } = wallProfile(o, z0, top); return sloped(levels, z => shape(width(z))); };
+const wallPart = (o, z0, top, shape) => { const { levels, width } = wallProfile(o, z0, top); return sloped(levels, z => width(z) / 2, z => shape(width(z))); };
 // Raised artwork: upright, spreading towards the plate, or rounded at the top.
 function stampPart(o, z0, relief, art) {
   const { levels, top, straight, grow } = stampProfile(o, z0, relief);
-  return straight ? upright(top, art) : sloped(levels, z => { const d = grow(z); return Math.abs(d) < 1e-6 ? art : offset(art, d); });
+  return straight ? upright(top, art) : sloped(levels, grow, z => { const d = grow(z); return Math.abs(d) < 1e-6 ? art : offset(art, d); });
 }
 // Says so when lines are too narrow to be rounded and still reach their full height.
 function roundNote(o, relief, face, what = 'raised lines are') {
@@ -319,7 +320,7 @@ function trayParts(o, art) {
 function rollerParts(o, drawn, size) {
   const r = rollerSize(o, size), depth = o.relief, sunken = o.rollerPattern === 'sunken', notes = [];
   if (r.error) throw Error(r.error);
-  if (r.hole < o.rollerHole) notes.push(`The roller is ${+(2 * r.radius).toFixed(1)} mm across, so the hole is ${r.hole ? `only ${r.hole} mm` : 'left out'}. A larger drawing or more columns makes room for a bigger one.`);
+  if (r.hole < r.wanted) notes.push(`The roller is ${+(2 * r.radius).toFixed(1)} mm across, so the hole is ${r.hole ? `only ${r.hole} mm` : 'left out'}. A larger drawing or more columns makes room for a bigger one.`);
   if (o.stampTaper < 40) notes.push('The sides of the pattern are steep, so it may need supports when the roller prints standing up. A taper angle of 45° prints without them.');
   let art = o.rollerAround === 'height' ? drawn.map(p => p.map(q => ({ X: -q.Y, Y: q.X }))) : drawn;
   if (r.columns > r.asked) notes.push(`This has ${r.columns} columns instead of ${r.asked}, as shifted columns only meet up around the roller when their number is even.`);
@@ -348,12 +349,12 @@ function rollerParts(o, drawn, size) {
   const circle = (rho, way) => Array.from({ length: turns }, (_, i) => ({ X: Math.round(rho * Math.cos(way * i * 2 * Math.PI / turns)), Y: Math.round(rho * Math.sin(way * i * 2 * Math.PI / turns)) }));
   const ring = [circle(R + 2 * long, 1), circle(R, -1)];
   const at = z => { const shape = lay(offset(art, grow(z))); return sunken ? offset(offset(cut(ring, shape), -0.03), 0.03) : shape; };
-  const part = profile.straight ? upright(profile.top, at(profile.top)) : sloped(profile.levels, at);
+  const part = profile.straight ? upright(profile.top, at(profile.top)) : sloped(profile.levels, grow, at);
   // What the nozzle has to print, unrolled: the lines themselves, or what stands between sunken ones.
   const flat = both(art, window(L / 2, half)), face = sunken ? cut(window(L / 2, half), flat) : flat;
   if (!(areaOf(face) > 0.2 * U * U)) throw Error('The pattern covers the whole roller. Leave some of the drawing out, or let it stick out instead.');
   notes.push(...roundNote(o, depth, face, sunken ? 'strips between the sunken lines are' : undefined));
-  return { solids: [upright(profile.levels[0], ring), part], raised: upright(profile.top, face), notes, roller: { ...r, extra, grow } };
+  return { solids: [upright(profile.levels[0], ring), part], raised: upright(profile.top, face), notes, roller: { ...r, extra } };
 }
 
 // Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
@@ -499,7 +500,7 @@ export function build(src, o) {
     const sections = slice(solids, r);
     if (sections.length < 2) throw Error('The shape is too thin to build at this size.');
     let mesh = null;
-    try { mesh = skin(sections, roller && { ...unroll(roller), grow: roller.grow }); if (roller) mesh = trim(bend(mesh, roller), roller.length); mesh = finish(mesh); } catch { /* retry with a wider clean-up */ }
+    try { mesh = skin(sections, solids, roller && unroll(roller)); if (roller) mesh = trim(bend(mesh, roller), roller.length); mesh = finish(mesh); } catch { /* retry with a wider clean-up */ }
     if (mesh && mesh.open === 0) {
       const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
       const across = roller && 2 * (roller.hole / 2 + sections.at(-1).z), overall = roller ? [across, across, roller.length] : [b.w / U, b.h / U, sections.at(-1).z];
@@ -607,41 +608,52 @@ function reflow(faces, plan, real, outlines, around) {
     for (const n of [key(a, c), key(a, d), key(b, c), key(b, d)]) if (at.has(n) && !waiting.has(n)) { waiting.add(n); todo.push(n); }
   }
 }
-// Where two slopes meet between one section and the next, in a valley or on a ridge, there are only
-// corners at one height to join up, which would leave flat steps along the crease. This adds a point in
-// the middle of every edge across it, as high as the slopes are there.
-function crease(faces, pts, real, outlines, { around, grow }, [low, high]) {
-  const reach = Math.abs(grow(low) - grow(high)) * U, N = 1e7, key = (a, b) => Math.min(a, b) * N + Math.max(a, b);
-  if (!(reach > 1) || low === high) return;
-  // The outlines, by the squares they pass through.
+const FLAT = { around: 1e12, place: ([x, y]) => [x, y] };
+// Makes a function for how far a point is from outlines, up to `reach`. It sorts them by the squares they pass through.
+function near(paths, reach, place, around) {
   const cells = new Map(), cell = Math.max(reach, 200);
-  const fixed = new Set(outlines.map(([a, b]) => key(a, b)));
-  for (const [a, b] of outlines) {
-    const p = real[a], x = real[b][0] - p[0], q = [p[0] + x - around * Math.round(x / around), real[b][1]], z = pts[a][2];
-    for (const shift of [-around, 0, around]) {
-      const s = [p[0] + shift, p[1], q[0] + shift, q[1]];
-      if (Math.min(s[0], s[2]) > around / 2 + cell || Math.max(s[0], s[2]) < -around / 2 - cell) continue;
-      for (let i = Math.floor(Math.min(s[0], s[2]) / cell); i <= Math.max(s[0], s[2]) / cell; i++) for (let j = Math.floor(Math.min(s[1], s[3]) / cell); j <= Math.max(s[1], s[3]) / cell; j++) {
-        const k = `${i} ${j} ${z}`; cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]);
+  for (const path of paths) {
+    const at = path.map(q => place([q.X, q.Y]));
+    at.forEach((p, n) => {
+      const r = at[(n + 1) % at.length], x = r[0] - p[0], q = [p[0] + x - around * Math.round(x / around), r[1]];
+      for (const shift of [-around, 0, around]) {
+        const s = [p[0] + shift, p[1], q[0] + shift, q[1]];
+        if (Math.min(s[0], s[2]) > around / 2 + cell || Math.max(s[0], s[2]) < -around / 2 - cell) continue;
+        // Through every column of squares it crosses, only those beside the line.
+        const [ax, ay, bx, by] = s[0] <= s[2] ? s : [s[2], s[3], s[0], s[1]], height = X => ay + (by - ay) * Math.max(0, Math.min(1, (X - ax) / (bx - ax || 1)));
+        for (let i = Math.floor(ax / cell); i <= bx / cell; i++) {
+          const [lo, hi] = bx - ax < 1 ? [Math.min(ay, by), Math.max(ay, by)] : [height(i * cell), height((i + 1) * cell)].sort((m, n) => m - n);
+          for (let j = Math.floor(lo / cell); j <= hi / cell; j++) { const k = `${i} ${j}`; cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
+        }
       }
-    }
+    });
   }
-  const nearest = (x, y, z) => {
+  return (x, y) => {
     let best = reach; const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [ax, ay, bx, by] of cells.get(`${i} ${j} ${z}`) ?? []) {
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [ax, ay, bx, by] of cells.get(`${i} ${j}`) ?? []) {
       const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
       best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y));
     }
     return best;
   };
+}
+// Where two slopes meet between one section and the next, in a valley or on a ridge, there are only
+// corners at one height to join up, which would leave flat steps along the crease. This adds a point in
+// the middle of every edge across it, as high as the slopes are there.
+// `parts` are the sloped parts at these heights, and `place` and `around` are those of `unroll`.
+function crease(faces, pts, outlines, parts, { place, around }, [low, high]) {
+  const N = 1e7, key = (a, b) => Math.min(a, b) * N + Math.max(a, b);
+  const slopes = parts.map(s => ({ s, reach: Math.abs(s.grow(low) - s.grow(high)) * U })).filter(s => s.reach > 1).map(({ s, reach }) => ({ reach, from: { [low]: near(s.at(low), reach, place, around), [high]: near(s.at(high), reach, place, around) } }));
+  if (!slopes.length) return;
+  const fixed = new Set(outlines.map(([a, b]) => key(a, b)));
   const middles = new Map();
   const middle = (a, b) => {
     const k = key(a, b), z = pts[a][2];
     if (z !== pts[b][2] || fixed.has(k)) return null;
     if (!middles.has(k)) {
-      const p = real[a], dx = real[b][0] - p[0], y = (p[1] + real[b][1]) / 2; let x = p[0] + (dx - around * Math.round(dx / around)) / 2;
+      const p = place(pts[a]), q = place(pts[b]), dx = q[0] - p[0], y = (p[1] + q[1]) / 2; let x = p[0] + (dx - around * Math.round(dx / around)) / 2;
       x -= around * Math.round(x / around);
-      const far = nearest(x, y, z) / reach;
+      const far = Math.min(...slopes.map(s => s.from[z](x, y) / s.reach)); // the highest of the slopes, or the end of the one below
       if (far < 0.02) middles.set(k, null);
       else { middles.set(k, pts.length); pts.push([(pts[a][0] + pts[b][0]) / 2, (pts[a][1] + pts[b][1]) / 2, z + ((z === low ? high : low) - z) * Math.min(far, 0.98)]); }
     }
@@ -659,7 +671,7 @@ function crease(faces, pts, real, outlines, { around, grow }, [low, high]) {
 // Closes the surface over the sections: upright walls where a piece stays the same,
 // and slopes or flat steps from one outline to the next where it changes.
 // `flat` is given for a roller, see `unroll`.
-function skin(sections, flat) {
+function skin(sections, solids, flat) {
   const v = [], id = new Map(), tri = [];
   const at = (q, z) => { const key = q.X + ',' + q.Y + ',' + z; let i = id.get(key); if (i === undefined) { i = v.length / 3; id.set(key, i); v.push(q.X / U, q.Y / U, z); } return i; };
   // Fills between outlines, seen from above. Every corner keeps its own outline's height.
@@ -674,7 +686,10 @@ function skin(sections, flat) {
     if (flat) {
       const real = plan.map(flat.place);
       reflow(faces, plan, real, edges, flat.around);
-      if (rings.length > 1) crease(faces, pts, real, edges, flat, rings.map(r => r[1]));
+    }
+    if (rings.length > 1 && rings[0][1] < rings[1][1]) {
+      const [low, high] = rings.map(r => r[1]);
+      crease(faces, pts, edges, solids.filter(s => s.grow && s.levels[0] <= low + 0.001 && s.top >= high - 0.001), flat ?? FLAT, [low, high]);
     }
     for (const [a, b, c] of faces) {
       const [A, B, D] = [pts[a], pts[b], pts[c]], ccw = (B[0] - A[0]) * (D[1] - A[1]) > (B[1] - A[1]) * (D[0] - A[0]);
