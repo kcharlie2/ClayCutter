@@ -3,7 +3,7 @@
 import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
 import { asInk } from './pieces.js';
-import { stampProfile, wallProfile } from './profile.js';
+import { lean, stampProfile, wallProfile } from './profile.js';
 import { bend, rollerSize } from './roller.js';
 import { scallops, around } from './scallop.js';
 
@@ -289,11 +289,12 @@ function rollerParts(o, drawn, size) {
   const r = rollerSize(o, size), depth = o.relief, sunken = o.rollerPattern === 'sunken', notes = [];
   if (r.error) throw Error(r.error);
   if (r.hole < o.rollerHole) notes.push(`The roller is ${+(2 * r.radius).toFixed(1)} mm across, so the hole is ${r.hole ? `only ${r.hole} mm` : 'left out'}. A larger drawing or more blank space makes room for a bigger one.`);
+  if (o.stampTaper < 40) notes.push('The sides of the pattern are steep, so it may need supports when the roller prints standing up. A taper angle of 45° prints without them.');
   let art = o.rollerAround === 'height' ? drawn.map(p => p.map(q => ({ X: -q.Y, Y: q.X }))) : drawn;
   const L = r.around * U, half = r.length * U / 2, R = r.radius * U, pitch = L / r.times, turns = r.turns;
   const { grow, ...profile } = stampProfile(o, r.radius - r.hole / 2 - (sunken ? depth : 0), depth, sunken);
   // Copies past both ends of one turn, so an offset sees what lies on the other side of the seam.
-  const spare = (o.stampTaper + o.topRound + 1) * U, copies = [];
+  const spare = (lean(o.stampTaper, depth) + o.topRound + 1) * U, copies = [];
   const window = (x, y) => [[{ X: -x, Y: -y }, { X: x, Y: -y }, { X: x, Y: y }, { X: -x, Y: y }].map(q => ({ X: Math.round(q.X), Y: Math.round(q.Y) }))];
   for (let i = Math.floor(-spare / pitch) - 1; (i - 1) * pitch < L + spare; i++) { const by = Math.round((i + 0.5) * pitch - L / 2); copies.push(...art.map(p => p.map(q => ({ X: q.X + by, Y: q.Y })))); }
   const tall = half + spare; // the ends are only cut off once the outline is final

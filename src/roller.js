@@ -62,7 +62,7 @@ export function bend({ v, tri }, { radius, length, hole, turns }) {
   // Around the tube, with corners that end up in the same place made one.
   const out = [], place = new Map(), at = points.map(([x, y, z], i) => {
     let up = radius + length - Math.hypot(x, y); // from the bottom end
-    if (up < 0.05) up = 0; else if (up > length - 0.05) up = length;
+    if (up < 0.2) up = 0; else if (up > length - 0.2) up = length; // each layer sits a hair inside the last, which adds up at the ends
     const r = hole / 2 + z, a = turn[i] * 2 * Math.PI / turns - Math.PI / 2, p = [r * Math.cos(a), r * Math.sin(a), up].map(n => Math.round(n * 1e4) / 1e4 + 0), key = p.join();
     if (!place.has(key)) { place.set(key, out.length / 3); out.push(...p); }
     return place.get(key);

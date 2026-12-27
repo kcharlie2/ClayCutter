@@ -76,12 +76,13 @@ test('fillet and taper are smooth slopes, not steps', () => {
   for (let z = 3.05; z < 6; z += 0.11) near(slice(m, z) / ring(40, 1), 1 + 6 * (1 - Math.sqrt(1 - ((6 - z) / 3) ** 2)), 0.1);
   // Between the top of the border and the cutting edge, no surface lies flat.
   const flat = o => { const p = makeModel(circle, { handles: 'none', ...o }).positions; let n = 0; for (let i = 0; i < p.length; i += 9) if (p[i + 2] > 3.001 && p[i + 2] < 17.999 && p[i + 2] === p[i + 5] && p[i + 2] === p[i + 8]) n++; return n; };
-  assert.equal(flat({}), 0); assert.equal(flat({ wallTaper: 2 }), 0);
+  assert.equal(flat({}), 0); assert.equal(flat({ wallTaper: 5 }), 0);
 });
 test('taper gets thicker toward the base', () => {
-  const m = makeModel(circle, { wallTaper: 2, fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
+  const angle = (side, high) => Math.atan(side / high) * 180 / Math.PI; // the last 3 mm of the wall are the thin edge
+  const m = makeModel(circle, { wallTaper: angle(1, 12), fillet: 0, handles: 'none' }), t = z => slice(m, z) / ring(40, 1);
   near(t(3.1), 3, 0.15); near(t(14.9), 1, 0.15); near(t(9), 2, 0.15);
-  const s = makeModel(circle, { type: 'stamp', stampTaper: 1.5 });
+  const s = makeModel(circle, { type: 'stamp', stampTaper: angle(0.75, 3) });
   near(slice(s, 3.01) / ring(40, 1), 3.5, 0.15); near(slice(s, 5.99) / ring(40, 1), 2, 0.05);
 });
 test('closed thin shapes keep their drawn thickness', () => {
@@ -216,10 +217,21 @@ test('the top edge of a stamp is rounded, on top of any taper', () => {
   const o = { type: 'stamp', topRound: 0.8 }, m = makeModel(circle, o), t = z => slice(m, z) / ring(40, 1);
   assert.equal(m.overall[2], 6); near(t(4), 2, 0.05); near(t(5.1), 2, 0.05);
   for (const z of [5.4, 5.7, 5.9]) near(t(z), 2 - 2 * (0.8 - Math.sqrt(0.64 - (z - 5.2) ** 2)), 0.06);
-  near(slice(makeModel(circle, { ...o, stampTaper: 1.5 }), 3.01) / ring(40, 1), 3.5, 0.15);
+  near(slice(makeModel(circle, { ...o, stampTaper: 14.04 }), 3.01) / ring(40, 1), 3.5, 0.15);
   assert.doesNotMatch(m.notes.join(), /ridge/); assert.match(makeModel(circle, { type: 'stamp', topRound: 1.5 }).notes.join(), /ridge/);
 });
-const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10, relief: 2, ...o });
+const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10, relief: 2, stampTaper: 0, ...o });
+test('a roller prints without supports: nothing hangs out further than 45 degrees by default', () => {
+  // The share of the surface that faces down at more than 47 degrees from upright, above the bed.
+  const hang = m => { let steep = 0, all = 0; const p = m.positions; for (let i = 0; i < p.length; i += 9) {
+    const [a, b] = [3, 6].map(k => [0, 1, 2].map(j => p[i + k + j] - p[i + j])), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...n);
+    all += size; if (Math.max(p[i + 2], p[i + 5], p[i + 8]) > 0.01 && -n[2] / size > Math.sin(47 * Math.PI / 180)) steep += size;
+  } return steep / all; };
+  for (const o of [{}, { topRound: 0.4 }]) for (const rollerPattern of ['raised', 'sunken']) {
+    const m = make(bars, { type: 'roller', ...o, rollerPattern }); assert.ok(hang(m) < 0.0005, `${hang(m)}`); assert.doesNotMatch(m.notes.join(), /supports/);
+  }
+  assert.ok(hang(roller({})) > 0.01); assert.match(roller({}).notes.join(), /may need supports/);
+});
 test('a roller: the width goes around, and the pattern sticks out or sinks in', () => {
   const R = 100 / 2 / Math.PI, tube = Math.PI * (R * R - 25) * 50, out = roller({}), sunk = roller({ rollerPattern: 'sunken' });
   near(out.overall[0], 2 * (R + 2), 0.01); assert.equal(+out.overall[2].toFixed(2), 50); near(sunk.overall[0], 2 * R, 0.01);
@@ -237,7 +249,7 @@ test('a roller: turning the drawing, repeats and blank space set its size', () =
 test('a roller: a pattern that meets itself has no seam', () => {
   // A band all the way around is one smooth ring, whether or not it is tapered and rounded.
   const band = svg('<path d="M0 10H100V20H0Z"/><path d="M40 0H60V30H40Z"/>', 'viewBox="0 0 100 30"'), R = 50 / Math.PI;
-  for (const o of [{}, { stampTaper: 1, topRound: 0.5 }]) for (const rollerPattern of ['raised', 'sunken']) {
+  for (const o of [{}, { stampTaper: 14, topRound: 0.5 }]) for (const rollerPattern of ['raised', 'sunken']) {
     const m = roller({ ...o, rollerPattern, rollerEnds: 2 }, band), sunken = rollerPattern === 'sunken';
     near(slice(m, 17), Math.PI * ((sunken ? R - 2 : R + 2) ** 2 - 25), 1);
   }

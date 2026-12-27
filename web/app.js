@@ -57,11 +57,16 @@ function restore() {
     const d = JSON.parse(localStorage.getItem(STORE));
     if (TYPES.includes(d.type)) type = d.type;
     for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t]?.[k] === typeof all[t][k]) all[t][k] = d.all[t][k];
+    if (!(d.v >= 1)) { // from when tapers were the extra thickness in mm, and rollers started without one
+      for (const s of Object.values(all)) for (const [id, high] of [['wallTaper', s.bladeHeight], ['stampTaper', s.relief]]) s[id] = Math.min(OPTIONS[id].max, Math.round(Math.atan(s[id] / 2 / high) * 1800 / Math.PI) / 10) || 0;
+      const saved = d.all.roller?.stampTaper;
+      if (!(saved > 0)) all.roller.stampTaper = defaultFor('stampTaper', 'roller');
+    }
     const { space } = d.all.cutterstamp; // from when this was a setting of its own
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
-function remember() { try { localStorage.setItem(STORE, JSON.stringify({ type, all })); } catch { /* storage is optional */ } }
+function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 1, type, all })); } catch { /* storage is optional */ } }
 
 // Sizes follow the drawing: keep the longest side, or start from the default one.
 function fitSize(t) {
