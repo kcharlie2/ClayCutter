@@ -16,7 +16,7 @@ export const OPTIONS = {
   wall: { label: 'Line thickness', types: [C, B], value: 0.8, min: 0.3, note: 'closed thin shapes keep their drawn thickness' },
   edge: { label: 'Cutting edge thickness', types: [C, B], value: 0.8, min: 0.2, note: 'set it below the line thickness for a finer edge' },
   edgeHeight: { label: 'Edge thins over the last', types: [C, B], value: 3, min: 0 },
-  wallTaper: { label: 'Taper: extra wall thickness at the base', types: [C, B], value: 0, min: 0 },
+  wallTaper: { label: 'Taper angle', types: [C, B], value: 0, min: 0, max: 45, unit: '°', note: '0 is straight; the wall gets thicker toward the base, up to the border width' },
   borderWidth: { label: 'Border width', types: [C, B], value: 4, min: 0, note: 'the thicker line at the bottom' },
   borderHeight: { label: 'Border height', types: [C], value: 3, min: 0.4, note: 'the bars across the base are as tall' },
   fillet: { label: 'Fillet into the border', types: [C, B], value: 3, min: 0, note: 'curved blend from wall to border' },
@@ -26,7 +26,7 @@ export const OPTIONS = {
   fillMode: { label: 'Closed shapes', types: [C], value: 'auto', choices: ['auto', 'trace', 'drawn'], note: 'trace cuts around the edge; drawn uses the shape as the wall' },
   outlineOnly: { label: 'Outermost outline only', types: [C], value: false },
   relief: { label: 'Stamp height', types: [S, B, R], value: 4, min: 0.4, note: 'default 2 for a roller, where it is the depth when the pattern sinks in' },
-  stampTaper: { label: 'Taper: extra line thickness at the base', types: [S, B, R], value: 0, min: 0 },
+  stampTaper: { label: 'Taper angle', types: [S, B, R], value: 0, min: 0, max: 60, unit: '°', note: '0 is straight; raised lines get thicker toward the plate. Default 45 for a roller, to print without supports' },
   topRound: { label: 'Rounded top edge', types: [S, B, R], value: 0, min: 0, note: 'radius of the corner where the side of a raised line meets its top' },
   plateHeight: { label: 'Plate thickness', types: [S, B, T], value: 3, min: 0.6, note: 'default 5 for a tray' },
   plate: { label: 'Plate shape', types: [S], value: 'follow', choices: ['follow', 'rect', 'round'] },
@@ -54,8 +54,9 @@ export const OPTIONS = {
   filament: { label: 'Filament', types: TYPES, value: 'bambu', choices: ['bambu', 'generic'], note: 'PLA, for Bambu Studio files' },
 };
 
-// A cutter stamp needs a shorter blade so the stamp reaches the clay. A tray is wide, so its plate is stiffer. A roller is shallow, as its pattern spreads outward.
-const OWN = { bladeHeight: { [B]: 8 }, relief: { [R]: 2 }, plateHeight: { [T]: 5 } };
+// A cutter stamp needs a shorter blade so the stamp reaches the clay. A tray is wide, so its plate is stiffer. A roller prints standing up, and
+// spreads outward, so its pattern is shallow with sloped sides: straight ones would hang in the air.
+const OWN = { bladeHeight: { [B]: 8 }, relief: { [R]: 2 }, stampTaper: { [R]: 45 }, plateHeight: { [T]: 5 } };
 export const defaultFor = (id, type) => OWN[id]?.[type] ?? OPTIONS[id].value;
 
 const unitOf = ({ unit = 'mm' }) => (unit === 'mm' ? ' mm' : unit);

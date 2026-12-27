@@ -1,6 +1,9 @@
 // The side view of a cutting wall. The model and the website's pictures share it.
 export const steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * (i + 1) / n);
 
+/** How far a side that leans by `angle` degrees moves over a height, in mm. */
+export const lean = (angle, height) => Math.tan(angle * Math.PI / 180) * height;
+
 // Raised artwork from z0 up to the top: an optional taper, then an optional round over the
 // top edge. `grow` is how far the outline lies outside the drawing at any height, and is
 // negative where the round takes some off. Turned over for a `sunken` pattern, whose drawing
@@ -8,9 +11,9 @@ export const steps = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a
 export function stampProfile(o, z0, relief, sunken = false) {
   const top = z0 + relief, r = Math.min(o.topRound, relief), round = r >= 0.05, zr = round ? top - r : top;
   const taken = z => (round && z > zr ? r - Math.sqrt(Math.max(0, r * r - (z - zr) ** 2)) : 0);
-  const spread = z => o.stampTaper / 2 * (sunken ? z - z0 : top - z) / relief;
+  const spread = z => lean(o.stampTaper, sunken ? z - z0 : top - z);
   const levels = [z0];
-  if (zr > z0 + 1e-6) levels.push(...(o.stampTaper > 0 ? steps(z0, zr, Math.min(8, Math.max(2, Math.ceil(o.stampTaper / 0.25)))) : [zr]));
+  if (zr > z0 + 1e-6) levels.push(...(o.stampTaper > 0 ? steps(z0, zr, Math.min(8, Math.max(2, Math.ceil(lean(o.stampTaper, relief) / 0.125)))) : [zr]));
   if (round) {
     const n = Math.min(16, Math.max(5, Math.ceil(Math.PI / 4 / Math.acos(1 - 0.005 / r))));
     for (let i = 1; i <= n; i++) levels.push(zr + r * Math.sin(i * Math.PI / 2 / n));
@@ -24,7 +27,7 @@ export function stampProfile(o, z0, relief, sunken = false) {
 export function wallProfile(o, z0, top) {
   const H = top - z0, wide = Math.max(o.borderWidth, o.wall), edge = Math.min(o.edge, o.wall);
   const edgeH = edge < o.wall ? Math.min(o.edgeHeight, H * 0.6) : 0, zt = top - edgeH;
-  const grow = Math.min(o.wallTaper, wide - o.wall);
+  const grow = Math.min(2 * lean(o.wallTaper, zt - z0), wide - o.wall);
   const r = Math.min(o.fillet, (zt - z0) * 0.8), side = Math.min(r, (wide - o.wall - grow) / 2), flare = r >= 0.2 && side >= 0.05;
   const width = z => {
     if (z > zt) return o.wall + (edge - o.wall) * (z - zt) / edgeH;

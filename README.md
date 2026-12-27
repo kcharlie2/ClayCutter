@@ -41,9 +41,9 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Change the line thickness | `--wall 1.2`, and `--edge 0.5` for the cutting edge |
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
-| Make lines thicker toward the base | `--wall-taper 1.5` (cutter), `--stamp-taper 1` (stamp, roller) |
+| Make lines thicker toward the base | `--wall-taper 3` (cutter), `--stamp-taper 10` (stamp, roller): how far the sides lean, in degrees |
 | Round the top edge of raised lines | `--top-round 0.5` (stamp, cutter stamp, roller) |
-| Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. `--roller-around height` wraps the drawing the other way |
+| Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. Keep `--stamp-taper` at 45 or so to print it without supports. `--roller-around height` wraps the drawing the other way |
 | Set how thick and long a roller is | `--x 100` for the distance around. `--roller-repeat 2` goes around twice, `--roller-gap 10` leaves blank space after the pattern, `--roller-ends 3` at each end, and `--roller-hole 8` is the hole for a rod |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
@@ -70,7 +70,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 
 A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design. Scallops are off for every type.
 
-A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, its width going around once, 3 mm blank at each end, and an 8 mm hole.
+A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, sides that slope at 45° so it prints standing up without supports, its width going around once, 3 mm blank at each end, and an 8 mm hole.
 
 They are all in `src/options.js`.
 

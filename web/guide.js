@@ -2,7 +2,7 @@
 // so they change as a slider moves. Pressing "Make 3D model" is not needed.
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
 import { PRINTERS } from '../src/bambu.js';
-import { stampProfile, wallProfile } from '../src/profile.js';
+import { lean, stampProfile, wallProfile } from '../src/profile.js';
 import { scallops as lay } from '../src/scallop.js';
 import { small } from './inches.js';
 
@@ -147,11 +147,11 @@ function trayClay(cx, y, k, design, cls) {
 
 // ---------- rollers ----------
 // Where the lines of the pattern are, as degrees around the roller.
-const SPOTS = [18, 54, 90, 126, 162, 198, 234, 270, 306, 342];
+const SPOTS = [0, 45, 90, 135, 180, 225, 270, 315];
 /** A roller seen from its end, sliced across. The pattern is a few lines of it. `hot` is the hole or the pattern to point out. */
 function rollerEnd(s, { cx = 118, cy = 96, fit = 82, hot = '', radius = 16 } = {}) {
   const sunken = s.rollerPattern === 'sunken', depth = sunken ? Math.min(s.relief, radius * 0.6) : s.relief, far = radius + (sunken ? 0 : depth), k = Math.min(5, fit / far);
-  const at = (r, a) => [cx + r * k * Math.cos(a), cy - r * k * Math.sin(a)], half = 2, base = sunken ? radius - depth : radius;
+  const at = (r, a) => [cx + r * k * Math.cos(a), cy - r * k * Math.sin(a)], half = 1.5, base = sunken ? radius - depth : radius;
   const pts = SPOTS.flatMap(d => {
     const mid = d * Math.PI / 180, line = raisedLine(s, base, depth, -half, half, sunken), room = Math.PI / SPOTS.length * 0.98;
     // A sunken line runs down one side and up the other.
@@ -184,7 +184,7 @@ const FLAT = 'The surface unrolled flat';
 const upTo = s => (s.rollerAround === 'height' ? 'height' : 'width');
 /** One raised or sunken line, enlarged. Used where the shape of a line is what changes. */
 function lineUp(type, s) {
-  const sunken = type === 'roller' && s.rollerPattern === 'sunken', depth = s.relief, wide = 4, spread = s.stampTaper / 2 + (sunken ? Math.min(s.topRound, depth) : 0);
+  const sunken = type === 'roller' && s.rollerPattern === 'sunken', depth = s.relief, wide = 4, spread = lean(s.stampTaper, depth) + (sunken ? Math.min(s.topRound, depth) : 0);
   const base = Math.min(3, depth), k = Math.min(26, 112 / (depth + base), 95 / (wide / 2 + spread + 1.5)), cx = 118, X = x => cx + x * k, Y = z => 150 - z * k;
   const line = raisedLine(s, base, depth, -wide / 2, wide / 2, sunken), end = Math.max(wide / 2 + spread + 1.5, 95 / k), pts = line.map(([x, z]) => [X(x), Y(z)]), top = base + depth, m = line.length / 2;
   const out = sunken ? poly([[X(-end), Y(0)], [X(-end), Y(top)], ...pts.slice(0, m).reverse(), ...pts.slice(m).reverse(), [X(end), Y(top)], [X(end), Y(0)]], 'solid') : rect(X(-end), Y(base), X(end), Y(0), 'solid') + poly(pts, 'solid');
@@ -195,7 +195,8 @@ function lineUp(type, s) {
 // ---------- one picture for each input ----------
 const END = 'From the end, sliced across', NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
-const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
+const inUnit = (id, v) => (OPTIONS[id].unit === '°' ? `${f(v)}°` : mm(v));
+const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${inUnit(id, v)}.`]);
 
 /** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
 export function growth(type, { fillMode, trayDesign }) {
@@ -251,10 +252,10 @@ const PICTURES = {
   edgeHeight: (s, type) => [NOTE, 'How far below the tip the wall starts to get thinner. A bigger number makes a longer, gentler edge.',
     closeUp(type, s, ({ X, Y, top }) => { const h = Math.min(s.edgeHeight, s.bladeHeight * 0.6); return tall(X(s.wall / 2) + 18, Y(top), Y(top - h), X(s.wall / 2) + 3, 'Thins over', mm(h)); })],
   wallTaper(given, type) {
-    const [s, off] = example(given, 'wallTaper', 1.5), v = side(type, { ...s, fillet: 0 }), w = v.prof.width(v.z0), y = v.Y(v.z0) - 6;
+    const [s, off] = example(given, 'wallTaper', 3), v = side(type, { ...s, fillet: 0 }), w = v.prof.width(v.z0), y = v.Y(v.z0) - 6;
     const straight = [-v.d, v.d].map(c => `M${f(v.X(c - s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}M${f(v.X(c + s.wall / 2))} ${f(v.Y(v.top))}V${f(v.Y(v.z0))}`).join('');
-    return [NOTE, 'A bigger number makes the wall thicker toward the base, so pressing deeper cuts a wider line.' + off,
-      v.out + path(straight, 'inside') + wide(y, v.X(v.d - w / 2), v.X(v.d + w / 2), y, 'Extra at the base', `+${mm(w - s.wall)}`, [v.X(v.d + w / 2) + 26, y - 8, 'start'])];
+    return [NOTE, `How far the sides lean. 0° is straight. A bigger angle makes the wall thicker toward the base, so pressing deeper cuts a wider line. It stops at the border width.${off}`,
+      v.out + path(straight, 'inside') + wide(y, v.X(v.d - w / 2), v.X(v.d + w / 2), y, 'Taper angle', `${f(s.wallTaper)}°`, [v.X(v.d + w / 2) + 26, y - 8, 'start'])];
   },
   fillMode: s => [TOP, { auto: 'Detect: thin shapes become the wall, and solid shapes are cut around their edge.', trace: 'Every closed shape is cut around its edge, even a thin one.', drawn: 'Every closed shape becomes the wall itself, at the thickness it was drawn.' }[s.fillMode], (() => {
     const thin = 'M-34 14C-24 -24 24 -24 34 14L26 17C18 -13 -18 -13 -26 17Z', at = (x, y, inner) => `<g transform="translate(${x} ${y})">${inner}</g>`, m = s.fillMode;
@@ -301,22 +302,23 @@ const PICTURES = {
       v.out + tall(type === 'stamp' ? v.right + 20 : v.right + 22, v.Y(v.z0 + v.relief), v.Y(v.z0), type === 'stamp' ? v.X(v.inner) + 3 : x + 6, 'Stamp height', mm(v.relief))];
   },
   topRound(given, type) {
-    const [s, off] = example(given, 'topRound', Math.min(0.8, given.relief)), v = lineUp(type, s), r = Math.min(s.topRound, s.relief), side = v.wide / 2, d = v.sunken ? 1 : -1, slope = s.stampTaper / 2;
+    const [s, off] = example(given, 'topRound', Math.min(0.8, given.relief)), v = lineUp(type, s), r = Math.min(s.topRound, s.relief), side = v.wide / 2, d = v.sunken ? 1 : -1, slope = lean(s.stampTaper, s.relief);
     const x = side + (v.sunken ? slope : 0), low = v.top - r;
     const from = r * v.k < 14 ? v.X(x + d * r) : v.X(x + d * r * 0.3);
     return [NOTE, `Rounds the corner where the side of a ${v.sunken ? 'sunken' : 'raised'} line meets the top. A bigger number makes a rounder, softer edge. Below the round, the line keeps its width.${off}`,
-      v.out + path([-1, 1].map(m => `M${f(v.X(m * x))} ${f(v.Y(low))}V${f(v.Y(v.top))}H${f(v.X(m * (x + d * r)))}`).join(''), 'trace') + tall(226, v.Y(v.top), v.Y(low), from, 'Rounding', mm(r))];
+      v.out + path([-1, 1].map(m => `M${f(v.X(m * (x - d * lean(s.stampTaper, r))))} ${f(v.Y(low))}L${f(v.X(m * x))} ${f(v.Y(v.top))}H${f(v.X(m * (x + d * r)))}`).join(''), 'trace') + tall(226, v.Y(v.top), v.Y(low), from, 'Rounding', mm(r))];
   },
   stampTaper(given, type) {
     if (type === 'roller') {
-      const [s, off] = example(given, 'stampTaper', 1), v = lineUp(type, { ...s, topRound: 0 }), x = v.wide / 2, z = v.sunken ? v.top : v.base;
-      return [NOTE, (v.sunken ? 'A bigger number makes each sunken line wider toward the surface, so the clay comes out of it more easily.' : 'A bigger number makes each raised line thicker toward the roller, so pressing harder prints it wider.') + off,
-        v.out + path([-x, x].map(m => `M${f(v.X(m))} ${f(v.Y(v.top))}V${f(v.Y(v.base))}`).join(''), 'inside') + pointer(228, 26, v.X(x + s.stampTaper / 4), v.Y(v.sunken ? z - s.relief * 0.2 : z + s.relief * 0.2)) + label(232, 26, v.sunken ? 'Extra at the top' : 'Extra at the roller', `+${mm(s.stampTaper)}`)];
+      const [s, off] = example(given, 'stampTaper', 45), v = lineUp(type, { ...s, topRound: 0 }), x = v.wide / 2, z = v.sunken ? v.top : v.base;
+      return [NOTE, 'How far the sides lean. 0° is straight. ' + (v.sunken ? 'A bigger angle makes each sunken line wider toward the surface, so the clay comes out of it more easily.' : 'A bigger angle makes each raised line thicker toward the roller, so pressing harder prints it wider.')
+        + ' The roller prints standing up, and about 45° or more needs no supports.' + off,
+        v.out + path([-x, x].map(m => `M${f(v.X(m))} ${f(v.Y(v.top))}V${f(v.Y(v.base))}`).join(''), 'inside') + pointer(228, 26, v.X(x + lean(s.stampTaper, s.relief) * 0.8), v.Y(v.sunken ? z - s.relief * 0.2 : z + s.relief * 0.2)) + label(232, 26, 'Taper angle', `${f(s.stampTaper)}°`)];
     }
-    const [s, off] = example(given, 'stampTaper', 1.5), v = side(type, s, type === 'stamp' ? { max: 11 } : {}), a = 1.7 + s.stampTaper / 2;
-    return [NOTE, 'A bigger number makes each raised line thicker toward the plate, so pressing harder prints it wider.' + off,
+    const [s, off] = example(given, 'stampTaper', 10), v = side(type, s, type === 'stamp' ? { max: 11 } : {}), a = 1.7 + lean(s.stampTaper, v.relief);
+    return [NOTE, 'How far the sides lean. 0° is straight. A bigger angle makes each raised line thicker toward the plate, so pressing harder prints it wider.' + off,
       v.out + path([-1.7, 1.7].map(x => `M${f(v.X(x))} ${f(v.Y(v.z0 + v.relief))}V${f(v.Y(v.z0))}`).join(''), 'inside')
-        + pointer(214, 22, v.X(a - s.stampTaper / 4), v.Y(v.z0 + v.relief * 0.2)) + label(218, 22, 'Extra at the plate', `+${mm(s.stampTaper)}`)];
+        + pointer(214, 22, v.X(1.7 + (a - 1.7) * 0.8), v.Y(v.z0 + v.relief * 0.2)) + label(218, 22, 'Taper angle', `${f(s.stampTaper)}°`)];
   },
   plateHeight(s, type) {
     if (type === 'tray') {
@@ -459,7 +461,7 @@ const OVERVIEW = {
   roller() {
     const v = rollerEnd(plain('roller'), { cx: 112, cy: 95, fit: 84 }), r = v.hole * v.k, top = v.cy - v.far * v.k;
     return ['A stamp wrapped around a cylinder, to roll a texture onto clay. The drawing sets how thick the roller is.', v.out + tall(214, top, top + v.depth * v.k, v.cx + 2 * v.k, 'Stamp height') + pointer(226, 100, v.cx + r * 0.6, 100) + text(232, 105, 'Hole for a rod')
-      + pointer(226, 158, v.at(v.radius, -Math.PI / 5)[0], v.at(v.radius, -Math.PI / 5)[1]) + text(232, 163, 'Plain surface')];
+      + pointer(226, 158, ...v.at(v.radius, -Math.PI / 8)) + text(232, 163, 'Plain surface')];
   },
 };
 

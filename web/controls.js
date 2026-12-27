@@ -4,7 +4,7 @@
 /** Each group is a heading and its settings: id, then [slider end, slider step] or names for the choices. */
 export const GROUPS = [
   ['Cutter', {
-    bladeHeight: [40, 0.5], wall: [5, 0.1], edge: [5, 0.1], edgeHeight: [15, 0.5], wallTaper: [5, 0.1],
+    bladeHeight: [40, 0.5], wall: [5, 0.1], edge: [5, 0.1], edgeHeight: [15, 0.5], wallTaper: [15, 0.5],
     fillMode: { auto: 'Detect', trace: 'Cut around the edge', drawn: 'Use as the wall' }, outlineOnly: null,
   }],
   ['Border at the base', { borderWidth: [15, 0.5], borderHeight: [15, 0.2], fillet: [12, 0.5] }],
@@ -13,7 +13,7 @@ export const GROUPS = [
     barWidth: [20, 0.5], barSpacing: [80, 1],
   }],
   ['Stamp', {
-    relief: [15, 0.2], stampTaper: [5, 0.1], topRound: [4, 0.1],
+    relief: [15, 0.2], stampTaper: [60, 1], topRound: [4, 0.1],
     outerBorder: { cut: 'Is the cutter', stamp: 'Is stamped, cutter just outside' }, gap: [20, 0.1],
   }],
   ['Roller', {
