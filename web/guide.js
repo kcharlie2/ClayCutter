@@ -245,12 +245,17 @@ const PICTURES = {
   mirror: (s, type) => [TOP, `Flips the shape left to right. Pressing into clay flips it back${type === 'cutter' ? ' if the blade faces the clay' : ''}.`,
     choices([[false, 'Off: as drawn'], [true, 'On: flipped']], s.mirror, (on, cx) => leaf(cx, 82, on ? -1.35 : 1.35, 1.35))],
 
+  twoPieces: s => [NOTE, 'Off: the stamp and the cutter share one plate, so one press does both. On: you get a stamp and a cutter that you use one after the other. They print side by side.',
+    choices([[false, 'Off: one piece'], [true, 'On: two pieces']], s.twoPieces, (on, cx, now) => {
+      const at = { bottom: 128, fitH: 84, max: 6 }, out = on ? side('stamp', s, { ...at, cx: cx - 40, fitW: 68 }).out + side('cutter', s, { ...at, cx: cx + 40, fitW: 68, bar: s.handles !== 'none' }).out : side('cutterstamp', s, { ...at, cx, fitW: 120 }).out;
+      return now ? out.replaceAll('class="solid"', 'class="hot"') : out;
+    })],
   bladeHeight(s, type) {
     const v = side(type, s);
     return [NOTE, type === 'cutter' ? 'Measured from the top of the border. A bigger number makes the wall taller, and the border stays the same.' : 'Measured from the top of the plate. A bigger number makes the outer cutter taller, and the stamp stays the same.',
       v.out + tall(v.right + 22, v.Y(v.top), v.Y(v.z0), v.X(v.d) + 8, 'Cutter height', mm(s.bladeHeight))];
   },
-  wall: (s, type) => [NOTE, 'A bigger number makes the wall thicker.' + (type === 'cutter' ? ' Thin closed shapes keep the thickness they were drawn with.' : ''),
+  wall: (s, type) => [NOTE, 'A bigger number makes the wall thicker.' + (type === 'cutter' && !s.twoPieces ? ' Thin closed shapes keep the thickness they were drawn with.' : ''),
     closeUp(type, { ...s, wallTaper: 0 }, ({ X, Y, low }) => wide(Y(low) - 14, X(-s.wall / 2), X(s.wall / 2), Y(low), 'Line thickness', mm(s.wall)))],
   edge: (s, type) => [NOTE, 'The thickness of the very tip that cuts. A number below the line thickness makes a finer edge.',
     closeUp(type, s, ({ X, Y, w, top }) => wide(Y(top) - 12, X(-w(top) / 2), X(w(top) / 2), Y(top), 'Cutting edge', mm(Math.min(s.edge, s.wall))))],
@@ -339,7 +344,7 @@ const PICTURES = {
   })],
   plateMargin(s) {
     const v = side('stamp', s, { max: 11, bottom: 130, fitH: 100 });
-    return [NOTE, 'How far the plate sticks out past the drawing. A bigger number makes a bigger plate.', v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
+    return [NOTE, `How far the plate sticks out past the drawing${s.twoPieces ? ', with its outer border' : ''}. A bigger number makes a bigger plate.`, v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
   },
   rollerPattern: s => [END, 'Sticks out: the pattern is pressed into the clay. Sinks in: the clay fills the pattern, so it stands up from the surface.',
     choices([['raised', 'Sticks out'], ['sunken', 'Sinks in']], s.rollerPattern, (id, cx, on) => rollerEnd({ ...s, rollerPattern: id, relief: 3, stampTaper: 0, topRound: 0, rollerHole: 25 }, { cx, cy: 84, fit: 56, hot: on ? 'pattern' : '' }).out)],
@@ -384,6 +389,11 @@ const PICTURES = {
       return (id === 'cut' ? cutter(56, 46) : cutter(66, 56) + oval(cx, 82, 56, 46, 'drawn', 'stroke-width="6" style="stroke:var(--soft)"')) + leaf(cx, 82, 0.75);
     })],
   gap(s) {
+    if (s.twoPieces) {
+      const k = Math.min(5, 34 / Math.max(s.gap, 1)), g = s.gap * k, x = 118 + 44, cy = 90;
+      return ['The clay from above', `The space between the line that the cutter cuts and the stamped drawing inside it.${s.outerBorder === 'stamp' ? ' A bigger number makes a bigger cutter.' : ' A bigger number trims the stamped drawing where it comes near the cut.'}`,
+        oval(118, cy, 44 + g, 40 + g, 'far') + oval(118, cy, 44 + g, 40 + g, 'line', 'stroke-width="3"') + oval(118, cy, 41, 37, 'drawn', 'stroke-width="6" style="stroke:var(--soft)"') + leaf(118, cy, 0.6) + wide(cy, x, x + g, cy, 'Gap', mm(s.gap), [x + g + 28, cy, 'start'])];
+    }
     const v = side('cutterstamp', s, { bottom: 158, fitH: 116 }), y = v.Y(v.z0 + v.relief) - 8, x1 = v.X(v.d - s.wall / 2), x0 = v.X(v.inner);
     return [NOTE, `The space between the outer cutter and the raised drawing inside it.${s.outerBorder === 'stamp' ? ' A bigger number moves the cutter outward and leaves more plain clay around the drawing.' : ''}`, v.out + wide(y, x0, x1, v.Y(v.z0 + v.relief) + 6, 'Gap', mm(s.gap), [v.right + 14, y, 'start'])];
   },
@@ -467,7 +477,7 @@ const OVERVIEW = {
   },
   cutterstamp() {
     const v = side('cutterstamp', plain('cutterstamp'), { cx: 170, bottom: 140, max: 8.5, fitW: 220 }), { X, Y, d } = v;
-    return ['A stamp whose outermost line is a taller cutter.', v.out + tall(v.right + 14, Y(v.top), Y(v.z0), X(d) + 8, 'Cutter') + tall(v.right + 14, Y(v.z0), Y(0), v.right + 3, 'Plate')
+    return ['A stamp whose outermost line is a taller cutter. It can also be made as two pieces, a stamp and a cutter.', v.out + tall(v.right + 14, Y(v.top), Y(v.z0), X(d) + 8, 'Cutter') + tall(v.right + 14, Y(v.z0), Y(0), v.right + 3, 'Plate')
       + tall(X(-3.8), Y(v.z0 + v.relief), Y(v.z0), X(-2), '', '') + text(X(0), Y(v.top) + 14, 'Stamp height', 'name', 'middle') + guides(`M${f(X(-3.8))} ${f(Y(v.top) + 19)}V${f(Y(v.z0 + v.relief) - 2)}`)
       + pointer(60, 40, X(-d) - 3, Y(8.5)) + text(4, 35, 'Thickness') + pointer(40, 92, X(-d) - 7, Y(3.8)) + text(4, 97, 'Fillet')
       + wide(156, X(-d - 2), X(-d + 2), Y(0), 'Border width', '', [X(-d + 2) + 24, 156, 'start'])];
@@ -485,7 +495,13 @@ const OVERVIEW = {
   },
 };
 
-const NAMES = { roller: 'Roller', scallopSpacing: 'Spacing', tray: 'Tray', cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { roller: 'Roller', scallopSpacing: 'Spacing', tray: 'Tray', cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Stamp+cutter' };
+// In two pieces, an input of a stamp+cutter changes only the stamp or only the cutter, so that is what its picture shows.
+const pieceOf = (id, type, s) => {
+  const { types } = OPTIONS[id] ?? {};
+  if (type !== 'cutterstamp' || !s.twoPieces || !types || types.length === TYPES.length) return type;
+  return types.includes('cutter') === types.includes('stamp') ? type : types.includes('cutter') ? 'cutter' : 'stamp';
+};
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */
@@ -493,6 +509,6 @@ export function guide(id, type, settings) {
   const s = { ...settings };
   // While a number is being typed it may be missing or impossible: draw the nearest one that works.
   for (const [k, d] of Object.entries(OPTIONS)) if (typeof d.value === 'number') s[k] = Number.isFinite(+s[k]) && s[k] !== '' ? Math.min(Math.max(+s[k], d.min), d.max ?? 500) : defaultFor(k, type);
-  const [view, sentence, art] = id ? PICTURES[id](s, type) : [type === 'roller' ? END : NOTE, ...OVERVIEW[type]()];
+  const [view, sentence, art] = id ? PICTURES[id](s, pieceOf(id, type, s)) : [type === 'roller' ? END : NOTE, ...OVERVIEW[type]()];
   return { title: NAMES[id || type] ?? OPTIONS[id].label, view, sentence, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${view}. ${sentence}"><defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="hot"/></marker></defs>${art}</svg>` };
 }

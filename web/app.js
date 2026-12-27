@@ -158,7 +158,7 @@ function render() {
   for (const f of document.querySelectorAll(':is(#art-fields, #printing) [data-field]')) {
     const id = f.dataset.field;
     if (TRACING.includes(id)) continue; // shown together, below
-    f.hidden = id === 'scallopSpacing' ? !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    f.hidden = id === 'scallopSpacing' ? !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s, type) === false : (id === 'scale') !== (s.sizing === 'scale');
     for (const e of f.querySelectorAll('input, select')) e.disabled = f.hidden; // or the browser refuses to submit the form over a number nobody can see
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
@@ -240,7 +240,7 @@ function showState() {
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = $('save-bambu').disabled = !current;
   if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
-  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out', roller: 'is for the roller standing on its end, with the pattern' }[model.type] ?? 'includes the border'}${all[type].scallops && type !== 'tray' ? ' and scallops' : ''}.` : 'Settings have changed. Update the model to download it.';
+  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out', roller: 'is for the roller standing on its end, with the pattern' }[model.names ? 'tray' : model.type] ?? 'includes the border'}${all[type].scallops && type !== 'tray' && !model.names ? ' and scallops' : ''}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
 
@@ -344,12 +344,12 @@ async function make() {
     $('dims').replaceChildren(row(m.overall, 'mm'), Object.assign(document.createElement('span'), { textContent: row(m.overall, 'in') }));
     const notes = [...m.notes];
     if (!view) notes.push('This browser has 3D graphics turned off, so the model cannot be shown. The download still works.');
-    model = { ...m, notes, name: from.name, type: o.type, parts: o.trayParts, key };
+    model = { ...m, notes, name: from.name, type: o.type, only: { one: '-part-1', two: '-part-2' }[o.type === 'tray' && o.trayParts] ?? '', key };
     const shape = [from.at, o.type, ...m.overall.map(Math.round)].join();
-    view?.show(m.positions, m.overall, shape !== framed, m.faces); // keep the angle while only details change
+    view?.show(m.positions, m.overall, shape !== framed, m.parts); // keep the angle while only details change
     framed = shape;
-    $('key').hidden = !view || !m.faces;
-    for (const e of $('key').children) e.hidden = !m.faces?.includes(+e.dataset.part);
+    $('key').hidden = !view || !m.parts;
+    for (const e of $('key').children) e.hidden = e.dataset.of !== o.type || !m.parts?.includes(+e.dataset.part);
     if (matchMedia('(max-width: 760px)').matches) $('model').scrollIntoView();
   } catch (e) { if (from === drawing) problem(e.message); } finally { busy = false; showState(); }
 }
@@ -386,7 +386,7 @@ function give(bytes, mime, name) {
 }
 const bambuEnding = ({ printer, nozzle }) => `-${PRINTERS[printer].name}-${nozzle}-nozzle.3mf`;
 function download(bytes, mime, ending) {
-  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', roller: 'roller', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
+  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'stamp-cutter', roller: 'roller', tray: `tray${model.only}` }[model.type];
   give(bytes, mime, `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`);
 }
 $('save').addEventListener('click', () => download(toStl(model.positions), 'model/stl', '.stl'));
@@ -397,7 +397,7 @@ $('save-bambu').addEventListener('click', async () => {
     const bytes = await toBambu(from, { ...print, name: from.name });
     if (from === model) download(bytes, 'model/3mf', bambuEnding(print));
     $('usb').open = true;
-  } catch (e) { problem(e.message + (from.type === 'tray' && !['one', 'two'].includes(from.parts) && /too big/.test(e.message) ? ' Choose one part at a time under Parts to make.' : '')); }
+  } catch (e) { problem(e.message + (from.type === 'tray' && !from.only && /too big/.test(e.message) ? ' Choose one part at a time under Parts to make.' : from.names && /too big/.test(e.message) ? ' That is for both pieces side by side.' : '')); }
 });
 let depth = 0;
 const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.body.classList.toggle('drag', depth > 0); };

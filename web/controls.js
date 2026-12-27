@@ -3,6 +3,7 @@
 
 /** Each group is a heading and its settings: id, then [slider end, slider step] or names for the choices. */
 export const GROUPS = [
+  ['Pieces', { twoPieces: null }],
   ['Cutter', {
     bladeHeight: [40, 0.5], wall: [5, 0.1], edge: [5, 0.1], edgeHeight: [15, 0.5], wallTaper: [15, 0.5],
     fillMode: { auto: 'Detect', trace: 'Cut around the edge', drawn: 'Use as the wall' }, outlineOnly: null,
@@ -33,11 +34,14 @@ export const GROUPS = [
 /** Settings about the printer: the same for every type, and they leave the model as it is. */
 export const PRINTER = ['printer', 'nozzle', 'filament'];
 
-/** Settings that do nothing until another one is set. */
+// A stamp+cutter in one piece has one plate that they share, without a border or bars of its own.
+const own = (s, type) => type !== 'cutterstamp' || s.twoPieces;
+/** Settings that do nothing until another one is set. Each gets the settings and the type. */
 export const NEEDS = {
+  borderHeight: own, handles: own, plate: own, plateMargin: own,
   edgeHeight: s => +s.edge < +s.wall,
-  barWidth: s => s.handles !== 'none',
-  barSpacing: s => s.handles === 'grid',
+  barWidth: (s, type) => own(s, type) && s.handles !== 'none',
+  barSpacing: (s, type) => own(s, type) && s.handles === 'grid',
   trayMargin: s => s.trayShape !== 'outline',
   trayDepth: s => s.trayDesign !== 'none',
   rollerShift: s => s.rollerRepeat > 1,

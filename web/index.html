@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Clay cutter maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp, cutter stamp, tray or textured roller, or a line into a rib for the wheel.">
+<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp, stamp+cutter, tray or textured roller, or a line into a rib tool for the wheel.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -60,10 +60,10 @@
       <div class="seg" id="types">
         <label><input type="radio" name="type" value="cutter">Cutter</label>
         <label><input type="radio" name="type" value="stamp">Stamp</label>
-        <label><input type="radio" name="type" value="cutterstamp">Cutter stamp</label>
+        <label><input type="radio" name="type" value="cutterstamp">Stamp+cutter</label>
         <label><input type="radio" name="type" value="tray">Tray</label>
         <label><input type="radio" name="type" value="roller">Roller</label>
-        <label><input type="radio" name="type" value="rib">Rib</label>
+        <label><input type="radio" name="type" value="rib">Rib tool</label>
       </div>
       <p class="hint">Point at or tap any input to see what it changes.</p>
     </fieldset>
@@ -133,7 +133,7 @@
 
 <section id="model" class="view" aria-label="3D model">
   <div id="stage" class="stage"></div>
-  <ul id="key" hidden><li data-part="1">Part 1, the flat bottom</li><li data-part="3">Design, one piece with part 1</li><li data-part="2">Part 2, the ring around it</li></ul>
+  <ul id="key" hidden><li data-of="tray" data-part="1">Part 1, the flat bottom</li><li data-of="tray" data-part="3">Design, one piece with part 1</li><li data-of="tray" data-part="2">Part 2, the ring around it</li><li data-of="cutterstamp" data-part="1">Stamp</li><li data-of="cutterstamp" data-part="2">Cutter</li></ul>
   <p id="empty" class="empty">Your 3D model will show here.</p>
   <div id="result" class="result" hidden>
     <div role="status"><p id="dims" class="dims"></p><p id="state" class="state"></p><ul id="notes" class="notes"></ul></div>
