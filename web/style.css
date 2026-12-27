@@ -21,14 +21,16 @@ h1 { margin: 0; font-size: 30px; line-height: 1.05; font-weight: 700; }
 p { margin: 0; }
 
 #drawing { grid-area: drawing; display: flex; flex-direction: column; overflow: hidden; }
-#flat { flex: 1; min-height: 0; width: 100%; }
-#flat text { fill: var(--ink); font-size: 16px; font-weight: 700; }
-#flat .grid { fill: none; stroke: var(--grid); }
-#flat .dim { fill: none; stroke: var(--soft); }
+#flat, #surface { flex: 1; min-height: 0; width: 100%; } #unrolled { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+:is(#flat, #surface) text { fill: var(--ink); font-size: 16px; font-weight: 700; }
+:is(#flat, #surface) .grid { fill: none; stroke: var(--grid); }
+#surface .surface { fill: var(--soft); fill-opacity: .1; stroke: var(--soft); }
+:is(#flat, #surface) .dim { fill: none; stroke: var(--soft); }
 #flat .off { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .75; } #flat .off.shape { stroke: var(--shape); }
 #flat .mark { fill: none; stroke: var(--cobalt); stroke-width: 10; stroke-linejoin: round; stroke-linecap: round; opacity: .4; }
-#flat .ink { fill: var(--shape); } #flat .paper { fill: var(--bg); }
-#flat .line:not(.off) { fill: none; stroke: var(--ink); } #flat .line.paper:not(.off) { stroke: var(--bg); }
+/* #copy is the drawing repeated over a roller: its copies don't count as being inside the picture. */
+:is(#flat, #copy) .ink { fill: var(--shape); } :is(#flat, #copy) .paper { fill: var(--bg); }
+:is(#flat, #copy) .line:not(.off) { fill: none; stroke: var(--ink); } :is(#flat, #copy) .line.paper:not(.off) { stroke: var(--bg); }
 .caption { padding: 10px 18px 14px; font-size: 14px; color: var(--soft); }
 
 #guide { position: fixed; z-index: 4; padding: 12px 16px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 30px #12162b40; }
@@ -122,7 +124,7 @@ body.drag::after { content: 'Drop the SVG or image here'; position: fixed; inset
   body { display: block; }
   header { padding: 16px; }
   #drawing { border-block: 1px solid var(--line); }
-  #flat { flex: none; height: 42svh; }
+  #flat, #surface { flex: none; height: 42svh; }
   #model { height: 80svh; }
   #fields { overflow: visible; padding: 20px 16px 24px; }
   form { display: block; }

@@ -1,5 +1,6 @@
 // The flat preview: the drawing as the tool reads it, at its finished size on a
 // millimetre grid, with drawn lines in one color and filled shapes in another. Clicking a line or shape leaves it out or brings it back.
+// For a roller a second picture shows its surface unrolled flat, with every copy of the drawing on it.
 import { tenths } from './inches.js';
 import { inside, kindOf } from '../src/pieces.js';
 
@@ -8,8 +9,26 @@ const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag
 const mm = n => `${+n.toFixed(1)} mm / ${tenths(n)} in`;
 const REACH = 9; // how near a click has to be to a line, in pixels
 
-/** @param toggle called with the number of the piece that was clicked */
-export function createPreview(svg, toggle) {
+// The millimetre grid behind a picture, lined up with x0, y0, with `px` screen pixels to a mm.
+function ground(svg, px, x0, y0) {
+  const step = [1, 5, 10, 50, 100].find(s => s * px >= 12) ?? 500, g = step * px, id = `${svg.id}-grid`;
+  return { step, grid: [
+    el('defs', {}, el('pattern', { id, width: g, height: g, x: x0, y: y0, patternUnits: 'userSpaceOnUse' }, el('path', { d: `M${g} 0H0V${g}`, class: 'grid' }))),
+    el('rect', { width: svg.clientWidth, height: svg.clientHeight, fill: `url(#${id})` }),
+  ] };
+}
+// A width below and a height to the right, each from one end to the other at a distance.
+const measures = ([x0, x1, across], [y0, y1, down], w, h) => [
+  el('path', { class: 'dim', d: `M${x0} ${across}H${x1}M${x0} ${across - 5}v10M${x1} ${across - 5}v10M${down} ${y0}V${y1}M${down - 5} ${y0}h10M${down - 5} ${y1}h10` }),
+  el('text', { x: (x0 + x1) / 2, y: across + 20, 'text-anchor': 'middle' }, w),
+  el('text', { 'text-anchor': 'middle', transform: `translate(${down + 18} ${(y0 + y1) / 2}) rotate(-90)` }, h),
+];
+
+/**
+ * @param toggle called with the number of the piece that was clicked
+ * @param surface the picture for the unrolled surface of a roller
+ */
+export function createPreview(svg, toggle, surface) {
   let shapes = [], view = null, at = null, hot = -1; // at: where the drawing sits on the screen
   const mark = el('path', { class: 'mark', 'vector-effect': 'non-scaling-stroke' });
 
@@ -21,23 +40,9 @@ export function createPreview(svg, toggle) {
     });
   }
 
-  /**
-   * @param next {{full, bounds, size: number[], mirror: boolean, wall: number|null, on: boolean[], empty: boolean}}
-   *   full is the box around the whole drawing and bounds the box around the parts in use, which measure `size` mm.
-   *   wall is set for cutters, whose lines are cut at that thickness.
-   */
-  function draw(next) {
-    view = next;
-    const { full, bounds: b, size: [w, h], mirror, wall, on, empty } = view, W = svg.clientWidth, H = svg.clientHeight;
-    if (!W || !H) return;
-    const ux = b.w ? w / b.w : h / b.h, uy = b.h ? h / b.h : ux; // mm in one SVG unit
-    const px = Math.max(Math.min((W - 130) / (full.w * ux || 1), (H - 130) / (full.h * uy || 1)), 0.1); // screen pixels per mm
-    const sx = ux * px, sy = uy * px, left = (W - full.w * sx) / 2, top = (H - full.h * sy) / 2;
-    at = { X: x => (mirror ? W - left - (x - full.x) * sx : left + (x - full.x) * sx), Y: y => top + (y - full.y) * sy, sx };
-    const [x0, x1] = [at.X(b.x), at.X(b.x + b.w)].sort((p, q) => p - q), y0 = at.Y(b.y), y1 = at.Y(b.y + b.h);
-    const step = [1, 5, 10, 50, 100].find(s => s * px >= 12) ?? 500, g = step * px;
-
-    const fills = [], strokes = [], off = [];
+  // The drawing's lines and shapes as they go on the page.
+  function parts(px) {
+    const { wall, on } = view, fills = [], strokes = [], off = [];
     shapes.forEach((s, i) => {
       if (!on[i]) { off.push(el('path', { d: s.d, class: `off ${s.kind}`, 'vector-effect': 'non-scaling-stroke' })); return; }
       const cut = wall !== null && s.stroke === 'ink';
@@ -45,19 +50,53 @@ export function createPreview(svg, toggle) {
       if (cut) strokes.push(el('path', { d: s.d, class: 'line', 'stroke-width': Math.max(wall * px, 1), 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
       else if (s.stroke && wall === null) fills.push(el('path', { d: s.d, class: `line ${s.stroke}`, 'stroke-width': s.sw, 'stroke-linecap': s.cap, 'stroke-linejoin': s.join }));
     });
+    return { fills, strokes, off };
+  }
+  /**
+   * @param next {{full, bounds, size: number[], mirror: boolean, wall: number|null, on: boolean[], empty: boolean}}
+   *   full is the box around the whole drawing and bounds the box around the parts in use, which measure `size` mm.
+   *   wall is set for cutters, whose lines are cut at that thickness.
+   */
+  function draw(next) {
+    view = next;
+    const { full, bounds: b, size: [w, h], mirror, empty } = view, W = svg.clientWidth, H = svg.clientHeight;
+    if (!W || !H) return;
+    const ux = b.w ? w / b.w : h / b.h, uy = b.h ? h / b.h : ux; // mm in one SVG unit
+    const px = Math.max(Math.min((W - 130) / (full.w * ux || 1), (H - 130) / (full.h * uy || 1)), 0.1); // screen pixels per mm
+    const sx = ux * px, sy = uy * px, left = (W - full.w * sx) / 2, top = (H - full.h * sy) / 2;
+    at = { X: x => (mirror ? W - left - (x - full.x) * sx : left + (x - full.x) * sx), Y: y => top + (y - full.y) * sy, sx };
+    const [x0, x1] = [at.X(b.x), at.X(b.x + b.w)].sort((p, q) => p - q), y0 = at.Y(b.y), y1 = at.Y(b.y + b.h);
+    const { step, grid } = ground(svg, px, x0, y0), { fills, strokes, off } = parts(px);
     const across = at.Y(full.y + full.h) + 34, down = W - left + 34;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.replaceChildren(
-      el('defs', {}, el('pattern', { id: 'grid', width: g, height: g, x: x0, y: y0, patternUnits: 'userSpaceOnUse' }, el('path', { d: `M${g} 0H0V${g}`, class: 'grid' }))),
-      el('rect', { width: W, height: H, fill: 'url(#grid)' }),
+      ...grid,
       el('g', { transform: `translate(${at.X(0)} ${at.Y(0)}) scale(${mirror ? -sx : sx} ${sy})` }, ...fills, ...off, ...strokes, mark),
-      ...(empty ? [] : [
-        el('path', { class: 'dim', d: `M${x0} ${across}H${x1}M${x0} ${across - 5}v10M${x1} ${across - 5}v10M${down} ${y0}V${y1}M${down - 5} ${y0}h10M${down - 5} ${y1}h10` }),
-        el('text', { x: (x0 + x1) / 2, y: across + 20, 'text-anchor': 'middle' }, mm(w)),
-        el('text', { 'text-anchor': 'middle', transform: `translate(${down + 18} ${(y0 + y1) / 2}) rotate(-90)` }, mm(h)),
-      ]),
+      ...(empty ? [] : measures([x0, x1, across], [y0, y1, down], mm(w), mm(h))),
     );
     point(hot);
+    return step;
+  }
+
+  /**
+   * Draws what goes on a roller, after `draw`.
+   * @param roller its size from src/roller.js, with its `tiles` and whether the drawing is `turned` on its side
+   */
+  function drawRoller(roller) {
+    const { bounds: b, size: [w, h], mirror, empty } = view, W = surface.clientWidth, H = surface.clientHeight;
+    if (!W || !H) return;
+    const px = Math.max(Math.min((W - 130) / roller.around, (H - 100) / roller.length), 0.01), cx = W / 2, cy = (H - 30) / 2;
+    const left = cx - roller.around * px / 2, right = 2 * cx - left, top = cy - roller.length * px / 2, bottom = 2 * cy - top, band = (roller.length - roller.filled) / 2 * px;
+    const ux = b.w ? w / b.w : h / b.h, sx = ux * px * (mirror ? -1 : 1), sy = (b.h ? h / b.h : ux) * px, mx = b.x + b.w / 2, my = b.y + b.h / 2;
+    // From the drawing's own units to the screen, for the copy in the middle of `t`.
+    const place = t => { const x = cx + t.x * px, y = cy - t.y * px; return `matrix(${(roller.turned ? [0, -sx, sy, 0, x - my * sy, y + mx * sx] : [sx, 0, 0, sy, x - mx * sx, y - my * sy]).join(' ')})`; };
+    const { step, grid } = ground(surface, px, left, top), { fills, strokes } = parts(px), box = { x: left, y: top, width: right - left, height: bottom - top };
+    surface.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    surface.replaceChildren(...grid,
+      el('defs', {}, el('clipPath', { id: 'roller' }, el('rect', { ...box, y: top + band, height: box.height - 2 * band })), el('g', { id: 'copy' }, ...fills, ...strokes)),
+      el('rect', { ...box, class: 'surface' }),
+      ...(empty ? [] : [el('g', { 'clip-path': 'url(#roller)' }, ...roller.tiles.map(t => el('use', { href: '#copy', transform: place(t) }))),
+        ...measures([left, right, bottom + 20], [top, bottom, right + 34], `${mm(roller.around)} around`, mm(roller.length))]));
     return step;
   }
 
@@ -96,7 +135,7 @@ export function createPreview(svg, toggle) {
     svg.dispatchEvent(new CustomEvent('piece', { detail: hot }));
   });
   svg.addEventListener('blur', () => point(-1));
-  return { setDrawing, draw };
+  return { setDrawing, draw, drawRoller };
 }
 
 function distance(lines, x, y) {

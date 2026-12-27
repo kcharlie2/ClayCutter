@@ -44,7 +44,8 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Make lines thicker toward the base | `--wall-taper 3` (cutter), `--stamp-taper 10` (stamp, roller): how far the sides lean, in degrees |
 | Round the top edge of raised lines | `--top-round 0.5` (stamp, cutter stamp, roller) |
 | Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. Keep `--stamp-taper` at 45 or so to print it without supports. `--roller-around height` wraps the drawing the other way |
-| Set how thick and long a roller is | `--x 100` for the distance around. `--roller-repeat 2` goes around twice, `--roller-gap 10` leaves blank space after the pattern, `--roller-ends 3` at each end, and `--roller-hole 8` is the hole for a rod |
+| Tile the pattern on a roller | `--roller-repeat 6 --roller-rows 4` for columns around it and rows along it. `--roller-shift 50` moves every other column by half a row; an odd number of columns then becomes the next even one, so the pattern meets up |
+| Set how thick and long a roller is | `--x 100` for the size of one pattern. `--roller-gap 10` adds space between columns, `--roller-row-gap 10` between rows, `--roller-ends 3` a blank band at each end, and `--roller-hole 8` is the hole for a rod |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
 | Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
@@ -70,7 +71,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 
 A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design. Scallops are off for every type.
 
-A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, sides that slope at 45° so it prints standing up without supports, its width going around once, 3 mm blank at each end, and an 8 mm hole.
+A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, sides that slope at 45° so it prints standing up without supports, one pattern with its width going around, and an 8 mm hole.
 
 They are all in `src/options.js`.
 
@@ -108,7 +109,7 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
 | `src/profile.js` | Side view of the cutting wall (fillet, taper and edge) and of a raised line (taper and rounded top) |
-| `src/roller.js` | Size of a roller, and bending the finished mesh into a tube |
+| `src/roller.js` | Size of a roller, where its patterns stand, and bending the finished mesh into a tube and sawing its ends off |
 | `src/scallop.js` | Scallops along an outline |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
@@ -120,7 +121,7 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `web/picture.js` | Reads an uploaded image into brightness for `src/trace.js` |
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
-| `web/drawing.js`, `web/model.js` | Flat preview and 3D view, which shows the parts of a tray in different colors |
+| `web/drawing.js`, `web/model.js` | Flat preview, with the unrolled surface of a roller, and 3D view, which shows the parts of a tray in different colors |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
 When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to. `npm test` fails if one is missing.

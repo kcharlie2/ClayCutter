@@ -6,7 +6,7 @@ import { toStl } from './stl.js';
 export { readSvg, readArt, measure, build, check, checkThin, normalize, toStl };
 export { toBambu, PRINTERS } from './bambu.js';
 export { asInk, splitPieces, kindOf, pickPieces } from './pieces.js';
-export { rollerSize } from './roller.js';
+export { rollerSize, tiles } from './roller.js';
 export { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, TYPES, defaultFor } from './options.js';
 
 /** SVG text in, closed mesh out. See options.js for the settings. */

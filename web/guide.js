@@ -164,16 +164,21 @@ function rollerEnd(s, { cx = 118, cy = 96, fit = 82, hot = '', radius = 16 } = {
   return { at, k, radius, depth, base, far, hole, cx, cy,
     out: poly(pts, 'solid') + (hot === 'pattern' ? line.map(p => poly(p, sunken ? 'hot soft' : 'hot')).join('') : '') + (hole > 0 ? oval(cx, cy, hole * k, hole * k, hot === 'hole' ? 'hot' : 'sheet') : '') };
 }
-/** The surface of a roller unrolled flat, with the pattern as often as it goes around. The next turn shows dashed. */
+/** The surface of a roller unrolled flat, with the pattern in its rows and columns, up to six of each. */
 function unrolled(s, { hot = '', x0 = 14, y0 = 26, fitW = 236, fitH = 118 } = {}) {
   const high = s.rollerAround === 'height', w = high ? 80 : 58, h = high ? 58 : 80, real = 40 / w; // a drawing that goes 40 mm around
-  const n = Math.min(Math.round(s.rollerRepeat), 12), gap = s.rollerGap / real, ends = s.rollerEnds / real, pitch = w + gap;
-  const k = Math.min(1.2, fitW / (n * pitch), fitH / (h + 2 * ends)), X = x => x0 + x * k, Y = y => y0 + y * k, wide = n * pitch, tall = h + 2 * ends;
-  const one = (i, cls) => `<g transform="translate(${f(X(i * pitch + w / 2))} ${f(Y(ends + h / 2))}) scale(${f(k)})${high ? ' rotate(-90)' : ''} translate(-2 0)">${path(LEAF, cls)}${cls === 'solid' ? path(VEIN, 'vein') : ''}</g>`;
-  let out = rect(X(0), Y(0), X(wide), Y(tall), 'far');
-  for (let i = 0; i < n; i++) { if (hot === 'gap' && gap > 0) out += rect(X(i * pitch + w), Y(0), X((i + 1) * pitch), Y(tall), 'hot soft'); out += one(i, 'solid'); }
+  const asked = Math.round(s.rollerRepeat), part = asked > 1 ? s.rollerShift % 100 / 100 : 0, n = Math.min(part ? asked + asked % 2 : asked, 6), rows = Math.min(Math.round(s.rollerRows), 6);
+  const gap = s.rollerGap / real, space = s.rollerRowGap / real, ends = s.rollerEnds / real, pitch = w + gap, rise = h + space, shift = part * rise;
+  const wide = n * pitch, tall = rows * rise + 2 * ends, k = Math.min(1.2, fitW / wide, fitH / tall), X = x => x0 + x * k, Y = y => y0 + y * k, id = `clip${++clips}`;
+  const one = (i, y) => `<g transform="translate(${f(X((i + 0.5) * pitch))} ${f(Y(y))}) scale(${f(k)})${high ? ' rotate(-90)' : ''} translate(-2 0)">${path(LEAF, hot === 'shift' && i % 2 ? 'hot' : 'solid')}${path(VEIN, 'vein')}</g>`;
+  let out = rect(X(0), Y(0), X(wide), Y(tall), 'far'), all = '';
+  const bands = (at, size) => at.map(y => rect(X(0), Y(y), X(wide), Y(y + size), 'hot soft')).join('');
+  if (hot === 'gap' && gap > 0) for (let i = 0; i < n; i++) out += rect(X((i + 1) * pitch - gap / 2), Y(0), X(Math.min((i + 1) * pitch + gap / 2, wide)), Y(tall), 'hot soft') + (i ? '' : rect(X(0), Y(0), X(gap / 2), Y(tall), 'hot soft'));
+  if (hot === 'rowGap' && space > 0) out += bands([0, tall - space / 2], space / 2) + bands(Array.from({ length: rows - 1 }, (_, j) => (j + 1) * rise - space / 2), space);
+  for (let i = 0; i < n; i++) for (let j = 0; j <= (i % 2 && shift ? rows : rows - 1); j++) all += one(i, ends + (j + 0.5) * rise - (i % 2 ? shift : 0));
+  out += `<clipPath id="${id}">${rect(X(0), Y(ends), X(wide), Y(tall - ends), '')}</clipPath><g clip-path="url(#${id})">${all}</g>`;
   if (hot === 'ends') out += rect(X(0), Y(0), X(wide), Y(ends), 'hot') + rect(X(0), Y(tall - ends), X(wide), Y(tall), 'hot');
-  return { out, X, Y, k, n, w, h, gap, ends, pitch, wide, tall };
+  return { out, X, Y, k, n, rows, w, h, gap, space, ends, pitch, rise, shift, wide, tall };
 }
 /** A roller lying down, with the drawing on it. */
 function lying(cx, cy, r, long, turn, on) {
@@ -195,7 +200,7 @@ function lineUp(type, s) {
 // ---------- one picture for each input ----------
 const END = 'From the end, sliced across', NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
-const inUnit = (id, v) => (OPTIONS[id].unit === '°' ? `${f(v)}°` : mm(v));
+const inUnit = (id, v) => (OPTIONS[id].unit ? `${f(v)}${OPTIONS[id].unit}` : mm(v));
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${inUnit(id, v)}.`]);
 
 /** Whether scaling the drawing up makes its drawn lines and its filled shapes thicker. */
@@ -341,18 +346,33 @@ const PICTURES = {
   rollerAround: s => ['The roller on its side', 'Which side of the drawing wraps around the roller. That side sets how thick the roller is, and the other one how long it is.',
     choices([['width', 'Width goes around'], ['height', 'Height goes around']], s.rollerAround, (id, cx, on) => lying(cx, 84, 42, 104, id === 'width', on))],
   rollerRepeat(s) {
-    const v = unrolled(s), n = Math.round(s.rollerRepeat);
-    return [FLAT, `How often the pattern goes around in one turn. Each one keeps its size, so a bigger number makes a thicker roller.${n > v.n ? ` The picture shows ${v.n}.` : ''}`,
-      v.out + arrow(v.X(0), v.Y(v.tall) + 14, v.X(v.wide), v.Y(v.tall) + 14) + label(Math.max(v.X(v.wide / 2), 60), v.Y(v.tall) + 26, `${n}× around`, '', 'middle')];
+    const v = unrolled(s), n = Math.round(s.rollerRepeat), even = v.shift && n % 2;
+    return [FLAT, `How many patterns go around the roller. Each one keeps its size, so a bigger number makes a thicker roller.${even ? ` Shifted columns only meet up when their number is even, so you get ${n + 1}.` : ''}${n > v.n ? ` The picture shows ${v.n}.` : ''}`,
+      v.out + arrow(v.X(0), v.Y(v.tall) + 14, v.X(v.wide), v.Y(v.tall) + 14) + label(Math.max(v.X(v.wide / 2), 60), v.Y(v.tall) + 28, `${n + (even ? 1 : 0)} around`, '', 'middle')];
+  },
+  rollerRows(s) {
+    const v = unrolled(s, { fitW: 200, fitH: 140, y0: 22 }), n = Math.round(s.rollerRows);
+    return [FLAT, `How many patterns stand above each other along the roller. Each one keeps its size, so a bigger number makes a longer roller.${n > v.rows ? ` The picture shows ${v.rows}.` : ''}`,
+      v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.tall), v.X(v.wide) + 3, 'Rows', String(n))];
+  },
+  rollerShift(given) {
+    const [s, off] = example(given, 'rollerShift', 50), v = unrolled({ ...s, rollerRepeat: 4, rollerRows: 2 }, { hot: 'shift', fitW: 210, fitH: 136, y0: 24 }), y = v.ends + 1.5 * v.rise, x = v.X(v.wide) + 18;
+    return [FLAT, `Moves every other column along the roller, so the patterns don’t stand in a plain grid. 50% is half way to the next row. What is cut off at one end comes back at the other. An odd number of columns becomes the next even one, so they meet up around the roller.${off}`,
+      v.out + (v.shift ? tall(x, v.Y(y), v.Y(y - v.shift), v.X(3.5 * v.pitch), 'Shift', `${f(s.rollerShift)}%`) : label(x, v.Y(v.tall / 2), 'Shift', `${f(s.rollerShift)}%`))];
   },
   rollerGap(given) {
-    const [s, off] = example(given, 'rollerGap', 10), v = unrolled({ ...s, rollerRepeat: Math.min(s.rollerRepeat, 3) }, { hot: 'gap', y0: 44, fitH: 104, fitW: 200 }), a = v.pitch * v.n - v.gap, b = v.pitch * v.n;
-    return [FLAT, 'Empty space between where the pattern ends and where it starts again. At 0 they meet, which suits a repeating pattern. A bigger number makes a thicker roller.' + off,
-      v.out + wide(28, v.X(a), v.X(b), v.Y(0), 'Blank space', mm(s.rollerGap), [Math.max(v.X(b) + 26, 190), 24, 'start']) + text(v.X(0), v.Y(v.tall) + 18, 'One turn', 'sub')];
+    const [s, off] = example(given, 'rollerGap', 10), v = unrolled({ ...s, rollerRepeat: 2, rollerRows: 1, rollerShift: 0 }, { hot: 'gap', y0: 44, fitH: 118, fitW: 200 }), a = v.pitch - v.gap / 2, b = v.pitch + v.gap / 2;
+    return [FLAT, 'Empty space between one pattern and the next around the roller, also where the last one meets the first. At 0 they touch, which suits a repeating pattern. A bigger number makes a thicker roller.' + off,
+      v.out + wide(28, v.X(a), v.X(b), v.Y(0), 'Space', mm(s.rollerGap), [Math.max(v.X(b) + 26, 190), 24, 'start'])];
+  },
+  rollerRowGap(given) {
+    const [s, off] = example(given, 'rollerRowGap', 10), v = unrolled({ ...s, rollerRepeat: Math.min(s.rollerRepeat, 3), rollerRows: 2, rollerShift: 0 }, { hot: 'rowGap', fitW: 190, fitH: 144, y0: 20 });
+    return [FLAT, 'Empty space between one row and the next, with half of it at each end. A bigger number makes a longer roller.' + off,
+      v.out + tall(v.X(v.wide) + 18, v.Y(v.ends + v.rise - v.space / 2), v.Y(v.ends + v.rise + v.space / 2), v.X(v.wide) + 3, 'Space', mm(s.rollerRowGap))];
   },
   rollerEnds(given) {
-    const [s, off] = example(given, 'rollerEnds', 3), v = unrolled({ ...s, rollerRepeat: 1 }, { hot: 'ends', fitW: 190, fitH: 140, y0: 24 });
-    return [FLAT, 'A smooth band at each end of the roller, past the pattern. A bigger number makes a longer roller.' + off, v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.ends), v.X(v.wide) + 3, 'Each end', mm(s.rollerEnds))];
+    const [s, off] = example(given, 'rollerEnds', 3), v = unrolled({ ...s, rollerRows: Math.min(s.rollerRows, 2) }, { hot: 'ends', fitW: 190, fitH: 140, y0: 24 });
+    return [FLAT, 'A smooth band at each end of the roller, past the pattern. A bigger number makes a longer roller. At 0 the pattern runs right to the ends.' + off, v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.ends), v.X(v.wide) + 3, 'Each end', mm(s.rollerEnds))];
   },
   rollerHole(given) {
     const [s, off] = example(given, 'rollerHole', 8), v = rollerEnd({ ...s, relief: 2, stampTaper: 0, topRound: 0 }, { hot: 'hole', radius: Math.max(16, s.rollerHole / 2 + 5) }), r = v.hole * v.k;
