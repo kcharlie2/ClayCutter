@@ -277,3 +277,19 @@ test('a roller: seen from outside, the pattern reads like the drawing unless mir
   const side = mirror => { const p = roller({ mirror }, art).positions; let x = 0, n = 0; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 24 && Math.hypot(p[i], p[i + 1]) > 17.5) { assert.ok(p[i + 1] < 0); x += p[i]; n++; } return x / n; };
   assert.ok(side(false) > 5); assert.ok(side(true) < -5);
 });
+
+test('a roller: slopes are smooth where they meet and at the ends', () => {
+  const flower = readFileSync(new URL('../examples/06-flower.svg', import.meta.url), 'utf8');
+  const m = makeModel(flower, { type: 'roller', x: 20, rollerRepeat: 4, rollerRows: 1, rollerShift: 50, rollerGap: 3 }), p = m.positions, top = m.overall[0] / 2, ground = top - 2;
+  let slopes = 0, steps = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map(j => p.subarray(i + j, i + j + 3)), r = [a, b, c].map(q => Math.hypot(q[0], q[1]));
+    if ([0, m.overall[2]].some(end => [a, b, c].every(q => Math.abs(q[2] - end) < 1e-3))) continue; // the ends
+    if (r.every(x => x < ground + 0.03) || r.every(x => x > top - 0.03)) continue; // the plain surface, the hole and the tops
+    const u = [0, 1, 2].map(k => b[k] - a[k]), v = [0, 1, 2].map(k => c[k] - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n);
+    if (!size) continue;
+    slopes += size;
+    if ((n[0] * (a[0] + b[0] + c[0]) + n[1] * (a[1] + b[1] + c[1])) / size / Math.hypot(a[0] + b[0] + c[0], a[1] + b[1] + c[1]) > Math.cos(25 * Math.PI / 180)) steps += size; // nearly level instead of at 45°
+  }
+  assert.ok(slopes > 0); assert.ok(steps / slopes < 0.01, `${(100 * steps / slopes).toFixed(2)}% of the slopes is flat steps`);
+});

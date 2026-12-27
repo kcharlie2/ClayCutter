@@ -192,9 +192,12 @@ function drawFlat() {
   if (!size.some(v => v > 0) || size.some(v => !(v >= 0))) return;
   const many = usable().length > 1;
   const r = type === 'roller' ? rollerSize(s, size) : null, roller = r && r.length > 0 && Math.max(r.around, r.length) < 1e4 && Math.min(r.pitch, r.rise) > 0 ? r : null, across = roller && row([2 * roller.radius], 'mm') + ` (${row([2 * roller.radius], 'in')})`;
-  const turned = s.rollerAround === 'height';
-  const step = preview.draw({ roller: roller && { ...roller, tiles: tiles(roller), turned }, full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
-  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${roller ? ` This is the surface unrolled flat, once around a roller ${across} across. Its left and right edges meet.${roller.columns > roller.asked ? ` It has ${roller.columns} columns, as shifted ones only meet up when their number is even.` : ''}${roller.error ? ` ${roller.error}` : ''}` : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  $('unrolled').hidden = !roller; // before drawing, as it takes room from the drawing
+  const step = preview.draw({ full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
+  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  if (!roller) return;
+  const squares = preview.drawRoller({ ...roller, tiles: tiles(roller), turned: s.rollerAround === 'height' });
+  if (squares) $('surface-caption').textContent = `The roller's surface unrolled flat; the left and right edges meet. The roller is ${across} across, without the pattern. Grid squares are ${squares} mm.${roller.columns > roller.asked ? ` It has ${roller.columns} columns, as shifted ones only meet up when their number is even.` : ''}${roller.error ? ` ${roller.error}` : ''}`;
 }
 function showState() {
   let key = null;
@@ -276,7 +279,7 @@ function renderTracing() {
 }
 
 // ---------- lines and shapes in use ----------
-const preview = createPreview($('flat'), i => use(drawing.on.map((v, k) => (k === i ? !v : v))));
+const preview = createPreview($('flat'), i => use(drawing.on.map((v, k) => (k === i ? !v : v))), $('surface'));
 const usable = () => drawing.pieces.flatMap((p, i) => (p.idle ? [] : [i]));
 /** Switches pieces on or off. The rest of the drawing keeps its size, so width and height follow what is left. */
 function use(on) {
@@ -372,7 +375,7 @@ addEventListener('dragenter', e => { e.preventDefault(); drag(true); });
 addEventListener('dragleave', () => drag(false));
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
-new ResizeObserver(drawFlat).observe($('flat'));
+{ const watch = new ResizeObserver(drawFlat); watch.observe($('flat')); watch.observe($('surface')); }
 
 restore(); render();
 openExample(FIRST);

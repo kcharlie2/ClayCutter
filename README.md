@@ -109,7 +109,7 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `src/pieces.js` | Splits a drawing into separate lines and shapes, so some can be left out |
 | `src/geometry.js` | Outlines to a layered solid: walls, border, fillet, taper, bars, plate, then a closed mesh |
 | `src/profile.js` | Side view of the cutting wall (fillet, taper and edge) and of a raised line (taper and rounded top) |
-| `src/roller.js` | Size of a roller, where its patterns stand, and bending the finished mesh into a tube |
+| `src/roller.js` | Size of a roller, where its patterns stand, and bending the finished mesh into a tube and sawing its ends off |
 | `src/scallop.js` | Scallops along an outline |
 | `src/options.js` | Settings, defaults and limits |
 | `src/stl.js` | Mesh to binary STL |
@@ -121,7 +121,7 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `web/picture.js` | Reads an uploaded image into brightness for `src/trace.js` |
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
-| `web/drawing.js`, `web/model.js` | Flat preview and 3D view, which shows the parts of a tray in different colors |
+| `web/drawing.js`, `web/model.js` | Flat preview, with the unrolled surface of a roller, and 3D view, which shows the parts of a tray in different colors |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
 When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to. `npm test` fails if one is missing.

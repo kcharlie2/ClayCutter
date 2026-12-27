@@ -4,7 +4,7 @@ import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
 import { asInk } from './pieces.js';
 import { lean, stampProfile, wallProfile } from './profile.js';
-import { bend, rollerSize, tiles } from './roller.js';
+import { bend, bulge, trim, rollerSize, tiles } from './roller.js';
 import { scallops, around } from './scallop.js';
 
 const C = ClipperLib, U = 1000;
@@ -326,32 +326,34 @@ function rollerParts(o, drawn, size) {
   const L = r.repeat.around * U, half = r.length * U / 2, R = L / 2 / Math.PI, turns = r.turns;
   const { grow, ...profile } = stampProfile(o, r.radius - r.hole / 2 - (sunken ? depth : 0), depth, sunken);
   // Goes on past both ends of one turn, so an offset sees what lies on the other side of the seam.
-  const spare = (lean(o.stampTaper, depth) + o.topRound + 1) * U;
+  // It is also made longer than the roller, and sawn off once it is rolled up, so the slopes run cleanly through the ends.
+  const extra = 0.5 + Math.max(...profile.levels.slice(1).map((z, i) => Math.abs(grow(z) - grow(profile.levels[i])))), long = half + extra * U;
+  const spare = (lean(o.stampTaper, depth) + o.topRound + 1 + extra) * U;
   const window = (x, y) => [[{ X: -x, Y: -y }, { X: x, Y: -y }, { X: x, Y: y }, { X: -x, Y: y }].map(q => ({ X: Math.round(q.X), Y: Math.round(q.Y) }))];
   art = C.Clipper.CleanPolygons(art, 4).filter(p => p.length > 2); // a small pattern needs fewer corners, and there can be many of it
   const copies = tiles({ ...r, ...r.repeat }, spare / U).flatMap(({ x, y }) => art.map(p => p.map(q => ({ X: q.X + Math.round(x * U), Y: q.Y + Math.round(y * U) }))));
-  // A pattern cut off by a blank end is sloped there too. At the very end of the roller it is cut off flat, once its outline is final.
+  // A pattern cut off by a blank end is sloped there too.
   const tall = o.rollerEnds > 0 ? r.filled * U / 2 : half + spare;
   art = both(offset(offset(union(copies, []), 0.02), -0.02), window(L / 2 + spare, tall));
   // Lays one turn, and a hair more so its ends join up, out as a ring.
   const lay = ps => {
-    const step = L / turns, out = both(ps, window(L / 2 + 0.05 * U, half)).map(p => p.flatMap((a, i) => {
+    const step = L / turns, out = both(ps, window(L / 2 + 0.05 * U, long)).map(p => p.flatMap((a, i) => {
       const b = p[(i + 1) % p.length], on = [a], up = b.X > a.X;
       const from = up ? Math.floor(a.X / step) + 1 : Math.ceil(a.X / step) - 1;
       for (let k = from; up ? k * step < b.X : k * step > b.X; k += up ? 1 : -1) on.push({ X: k * step, Y: a.Y + (b.Y - a.Y) * (k * step - a.X) / (b.X - a.X) });
       return on;
-    }).map(q => { const rho = R + half - q.Y; return { X: Math.round(rho * Math.cos(q.X / R)), Y: Math.round(rho * Math.sin(q.X / R)) }; }));
+    }).map(q => { const rho = (R + long - q.Y) / bulge(q.X / R, turns); return { X: Math.round(rho * Math.cos(q.X / R)), Y: Math.round(rho * Math.sin(q.X / R)) }; }));
     return union(out, []);
   };
   const circle = (rho, way) => Array.from({ length: turns }, (_, i) => ({ X: Math.round(rho * Math.cos(way * i * 2 * Math.PI / turns)), Y: Math.round(rho * Math.sin(way * i * 2 * Math.PI / turns)) }));
-  const ring = [circle(R + 2 * half, 1), circle(R, -1)];
+  const ring = [circle(R + 2 * long, 1), circle(R, -1)];
   const at = z => { const shape = lay(offset(art, grow(z))); return sunken ? offset(offset(cut(ring, shape), -0.03), 0.03) : shape; };
   const part = profile.straight ? upright(profile.top, at(profile.top)) : sloped(profile.levels, at);
   // What the nozzle has to print, unrolled: the lines themselves, or what stands between sunken ones.
   const flat = both(art, window(L / 2, half)), face = sunken ? cut(window(L / 2, half), flat) : flat;
   if (!(areaOf(face) > 0.2 * U * U)) throw Error('The pattern covers the whole roller. Leave some of the drawing out, or let it stick out instead.');
   notes.push(...roundNote(o, depth, face, sunken ? 'strips between the sunken lines are' : undefined));
-  return { solids: [upright(profile.levels[0], ring), part], raised: upright(profile.top, face), notes, roller: r };
+  return { solids: [upright(profile.levels[0], ring), part], raised: upright(profile.top, face), notes, roller: { ...r, extra, grow } };
 }
 
 // Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
@@ -497,7 +499,7 @@ export function build(src, o) {
     const sections = slice(solids, r);
     if (sections.length < 2) throw Error('The shape is too thin to build at this size.');
     let mesh = null;
-    try { mesh = skin(sections, roller && unroll(roller)); if (roller) mesh = bend(mesh, roller); mesh = finish(mesh); } catch { /* retry with a wider clean-up */ }
+    try { mesh = skin(sections, roller && { ...unroll(roller), grow: roller.grow }); if (roller) mesh = trim(bend(mesh, roller), roller.length); mesh = finish(mesh); } catch { /* retry with a wider clean-up */ }
     if (mesh && mesh.open === 0) {
       const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
       const across = roller && 2 * (roller.hole / 2 + sections.at(-1).z), overall = roller ? [across, across, roller.length] : [b.w / U, b.h / U, sections.at(-1).z];
@@ -605,6 +607,55 @@ function reflow(faces, plan, real, outlines, around) {
     for (const n of [key(a, c), key(a, d), key(b, c), key(b, d)]) if (at.has(n) && !waiting.has(n)) { waiting.add(n); todo.push(n); }
   }
 }
+// Where two slopes meet between one section and the next, in a valley or on a ridge, there are only
+// corners at one height to join up, which would leave flat steps along the crease. This adds a point in
+// the middle of every edge across it, as high as the slopes are there.
+function crease(faces, pts, real, outlines, { around, grow }, [low, high]) {
+  const reach = Math.abs(grow(low) - grow(high)) * U, N = 1e7, key = (a, b) => Math.min(a, b) * N + Math.max(a, b);
+  if (!(reach > 1) || low === high) return;
+  // The outlines, by the squares they pass through.
+  const cells = new Map(), cell = Math.max(reach, 200);
+  const fixed = new Set(outlines.map(([a, b]) => key(a, b)));
+  for (const [a, b] of outlines) {
+    const p = real[a], x = real[b][0] - p[0], q = [p[0] + x - around * Math.round(x / around), real[b][1]], z = pts[a][2];
+    for (const shift of [-around, 0, around]) {
+      const s = [p[0] + shift, p[1], q[0] + shift, q[1]];
+      if (Math.min(s[0], s[2]) > around / 2 + cell || Math.max(s[0], s[2]) < -around / 2 - cell) continue;
+      for (let i = Math.floor(Math.min(s[0], s[2]) / cell); i <= Math.max(s[0], s[2]) / cell; i++) for (let j = Math.floor(Math.min(s[1], s[3]) / cell); j <= Math.max(s[1], s[3]) / cell; j++) {
+        const k = `${i} ${j} ${z}`; cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]);
+      }
+    }
+  }
+  const nearest = (x, y, z) => {
+    let best = reach; const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [ax, ay, bx, by] of cells.get(`${i} ${j} ${z}`) ?? []) {
+      const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+    }
+    return best;
+  };
+  const middles = new Map();
+  const middle = (a, b) => {
+    const k = key(a, b), z = pts[a][2];
+    if (z !== pts[b][2] || fixed.has(k)) return null;
+    if (!middles.has(k)) {
+      const p = real[a], dx = real[b][0] - p[0], y = (p[1] + real[b][1]) / 2; let x = p[0] + (dx - around * Math.round(dx / around)) / 2;
+      x -= around * Math.round(x / around);
+      const far = nearest(x, y, z) / reach;
+      if (far < 0.02) middles.set(k, null);
+      else { middles.set(k, pts.length); pts.push([(pts[a][0] + pts[b][0]) / 2, (pts[a][1] + pts[b][1]) / 2, z + ((z === low ? high : low) - z) * Math.min(far, 0.98)]); }
+    }
+    return middles.get(k);
+  };
+  for (const f of faces.splice(0)) {
+    const m = f.map((a, i) => middle(a, f[(i + 1) % 3])), n = m.filter(i => i !== null).length;
+    if (!n) { faces.push(f); continue; }
+    if (n === 3) { faces.push([f[0], m[0], m[2]], [f[1], m[1], m[0]], [f[2], m[2], m[1]], m); continue; }
+    // Turn it so that the first edge has a point, and with two of them the second as well.
+    const at = n === 1 ? m.findIndex(i => i !== null) : (m.indexOf(null) + 1) % 3, [a, b, c] = [0, 1, 2].map(i => f[(at + i) % 3]), p = m[at], q = m[(at + 1) % 3];
+    if (n === 1) faces.push([a, p, c], [p, b, c]); else faces.push([p, b, q], [a, p, q], [a, q, c]);
+  }
+}
 // Closes the surface over the sections: upright walls where a piece stays the same,
 // and slopes or flat steps from one outline to the next where it changes.
 // `flat` is given for a roller, see `unroll`.
@@ -620,7 +671,11 @@ function skin(sections, flat) {
     }
     if (!pts.length) return;
     const plan = pts.map(([x, y]) => [x, y]), faces = cdt2d(plan, edges, { exterior: false });
-    if (flat) reflow(faces, plan, plan.map(flat.place), edges, flat.around);
+    if (flat) {
+      const real = plan.map(flat.place);
+      reflow(faces, plan, real, edges, flat.around);
+      if (rings.length > 1) crease(faces, pts, real, edges, flat, rings.map(r => r[1]));
+    }
     for (const [a, b, c] of faces) {
       const [A, B, D] = [pts[a], pts[b], pts[c]], ccw = (B[0] - A[0]) * (D[1] - A[1]) > (B[1] - A[1]) * (D[0] - A[0]);
       tri.push(...[a, ccw === up ? b : c, ccw === up ? c : b].map(i => at({ X: pts[i][0], Y: pts[i][1] }, pts[i][2])));

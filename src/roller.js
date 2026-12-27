@@ -1,3 +1,4 @@
+import cdt2d from 'cdt2d';
 // The size of a roller, and the step that turns its flat ring into a tube.
 const WALL = 1.5; // the least left around the hole, in mm
 
@@ -43,13 +44,19 @@ export function tiles({ around, columns, rows, pitch, rise, filled, shift, along
   return out;
 }
 
+/** How much a ring made of `turns` straight edges is short of a circle at an angle: 1 at its corners. */
+export function bulge(angle, turns) {
+  const step = 2 * Math.PI / turns, off = angle - (Math.floor(angle / step) + 0.5) * step;
+  return Math.cos(off) / Math.cos(step / 2);
+}
+
 /**
  * Stands a ring-shaped mesh up as a tube, `times` over. In the ring, the angle is the angle around the
- * part that repeats, the distance from the middle is the place along it, and the height is the distance
+ * part that repeats, the distance from the middle is the place along it, starting `extra` past an end, and the height is the distance
  * out from the hole. Triangles are first cut at every flat, so none reaches across the curve.
  * @param mesh { v: x, y, z of each corner, tri: three corners for each triangle }
  */
-export function bend({ v, tri }, { length, hole, repeat, times, turns }) {
+export function bend({ v, tri }, { length, extra, hole, repeat, times, turns }) {
   const points = [], ids = new Map(), turn = []; // turn: where a corner is around the roller, in flats
   for (let i = 0; i < v.length; i += 3) {
     points.push([v[i], v[i + 1], v[i + 2]]);
@@ -95,8 +102,7 @@ export function bend({ v, tri }, { length, hole, repeat, times, turns }) {
     round = ((round % times) + times) % times;
     const which = i * times + round;
     if (known.has(which)) return known.get(which);
-    const [x, y, z] = points[i]; let up = inner + length - Math.hypot(x, y); // from the bottom end
-    if (up < 0.2) up = 0; else if (up > length - 0.2) up = length; // each layer sits a hair inside the last, which adds up at the ends
+    const [x, y, z] = points[i], up = inner + length + extra - Math.hypot(x, y) * bulge(Math.atan2(y, x), turns); // from the bottom end
     const r = hole / 2 + z, a = (turn[i] / turns + round) * 2 * Math.PI / times - Math.PI / 2, p = [r * Math.cos(a), r * Math.sin(a), up].map(n => Math.round(n * 1e4) / 1e4 + 0), key = p.join();
     if (!place.has(key)) { place.set(key, out.length / 3); out.push(...p); }
     known.set(which, place.get(key));
@@ -106,6 +112,48 @@ export function bend({ v, tri }, { length, hole, repeat, times, turns }) {
   for (let n = 0; n < times; n++) for (let i = 0; i < cut.length; i += 3) {
     const [a, b, c] = [0, 1, 2].map(j => at(cut[i + j][0], cut[i + j][1] + n));
     if (a !== b && b !== c && a !== c) kept.push(a, b, c);
+  }
+  return { v: out, tri: kept };
+}
+
+/** Saws a standing mesh off flat at the heights 0 and `length`, and closes the cuts. */
+export function trim(mesh, length) {
+  return saw(saw(mesh, 0, 1), length, -1);
+}
+// Keeps what lies above the height `at`, or below it when `way` is -1.
+function saw({ v, tri }, at, way) {
+  const out = [], place = new Map(), kept = [], rim = new Map();
+  const put = (x, y, z) => {
+    const p = [x, y, z].map(n => Math.round(n * 1e4) / 1e4 + 0), key = p.join();
+    if (!place.has(key)) { place.set(key, out.length / 3); out.push(...p); }
+    return place.get(key);
+  };
+  const over = i => (v[3 * i + 2] - at) * way > 0;
+  const crossing = (a, b) => { // the same from either side
+    if (a > b) [a, b] = [b, a];
+    const u = (at - v[3 * a + 2]) / (v[3 * b + 2] - v[3 * a + 2]);
+    return put(v[3 * a] + u * (v[3 * b] - v[3 * a]), v[3 * a + 1] + u * (v[3 * b + 1] - v[3 * a + 1]), at);
+  };
+  const add = (a, b, c) => { if (a !== b && b !== c && a !== c) kept.push(a, b, c); };
+  for (let i = 0; i < tri.length; i += 3) {
+    const t = [tri[i], tri[i + 1], tri[i + 2]], on = t.map(over), some = on.filter(Boolean).length;
+    if (!some) continue;
+    const part = [], ends = [];
+    t.forEach((a, j) => {
+      const b = t[(j + 1) % 3];
+      if (on[j]) part.push(put(v[3 * a], v[3 * a + 1], v[3 * a + 2]));
+      if (on[j] !== on[(j + 1) % 3]) { const c = crossing(a, b); part.push(c); ends[on[j] ? 0 : 1] = c; }
+    });
+    for (let j = 2; j < part.length; j++) add(part[0], part[j - 1], part[j]);
+    const [p, q] = ends;
+    if (some === 3 || p === q) continue;
+    if (rim.has(`${q} ${p}`)) rim.delete(`${q} ${p}`); else rim.set(`${p} ${q}`, [p, q]); // two that run back over each other enclose nothing
+  }
+  const edges = [...rim.values()], ids = [...new Set(edges.flat())], index = new Map(ids.map((id, i) => [id, i])), flat = ids.map(i => [out[3 * i], out[3 * i + 1]]);
+  for (const f of cdt2d(flat, edges.map(e => e.map(i => index.get(i))), { exterior: false })) {
+    const [a, b, c] = f.map(i => flat[i]), left = (b[0] - a[0]) * (c[1] - a[1]) > (b[1] - a[1]) * (c[0] - a[0]);
+    const [p, q, r] = f.map(i => ids[i]);
+    if (left === way < 0) add(p, q, r); else add(p, r, q);
   }
   return { v: out, tri: kept };
 }
