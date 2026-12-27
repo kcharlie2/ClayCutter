@@ -91,7 +91,7 @@ button:disabled { cursor: default; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 6px; text-align: center; line-height: 1.15; cursor: pointer; }
 .seg label + label { border-left: 1px solid var(--line); }
-#types { grid: auto-flow / repeat(4, minmax(0, 1fr)); } #types label:nth-child(4n + 1) { border-left: 0; } #types label:last-child { grid-column: span 2; } #types label:nth-child(n + 5) { border-top: 1px solid var(--line); }
+#types { grid: auto-flow / repeat(3, minmax(0, 1fr)); } #types label:nth-child(3n + 1) { border-left: 0; } #types label:last-child { grid-column: 1 / -1; } #types label:nth-child(n + 4) { border-top: 1px solid var(--line); }
 .seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .seg label:has(:checked) { background: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
 .seg label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -4px; }
