@@ -29,7 +29,7 @@ export function createModelView(box) {
 
   function frame() {
     const [w, h, z] = overall, far = Math.max(h, w / camera.aspect, z) * 2.3 + z;
-    orbit.target.set(0, 0, z / 3);
+    orbit.target.set(0, 0, z > w / 2 ? z / 2 : z / 3); // a roller stands tall
     camera.position.set(-0.25 * far, -0.72 * far, 0.8 * far);
     camera.near = far / 100; camera.far = far * 20;
     camera.updateProjectionMatrix(); orbit.update(); draw();

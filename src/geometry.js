@@ -3,7 +3,8 @@
 import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
 import { asInk } from './pieces.js';
-import { steps, wallProfile } from './profile.js';
+import { stampProfile, wallProfile } from './profile.js';
+import { bend, rollerSize } from './roller.js';
 import { scallops, around } from './scallop.js';
 
 const C = ClipperLib, U = 1000;
@@ -159,12 +160,16 @@ function sloped(levels, outlineAt) {
   };
 }
 const wallPart = (o, z0, top, shape) => { const { levels, width } = wallProfile(o, z0, top); return sloped(levels, z => shape(width(z))); };
-// Raised artwork, upright or spreading towards the plate.
+// Raised artwork: upright, spreading towards the plate, or rounded at the top.
 function stampPart(o, z0, relief, art) {
-  const top = z0 + relief;
-  if (!(o.stampTaper > 0)) return upright(top, art);
-  const levels = [z0, ...steps(z0, top, Math.min(8, Math.max(2, Math.ceil(o.stampTaper / 0.25))))];
-  return sloped(levels, z => (z >= top ? art : offset(art, o.stampTaper / 2 * (top - z) / relief)));
+  const { levels, top, straight, grow } = stampProfile(o, z0, relief);
+  return straight ? upright(top, art) : sloped(levels, z => { const d = grow(z); return Math.abs(d) < 1e-6 ? art : offset(art, d); });
+}
+// Says so when lines are too narrow to be rounded and still reach their full height.
+function roundNote(o, relief, face, what = 'raised lines are') {
+  const r = Math.min(o.topRound, relief);
+  if (r < 0.05 || !(areaOf(cut(face, offset(offset(face, -r), r + 0.05))) > 0.5 * U * U)) return [];
+  return [`Some ${what} narrower than twice the rounding (${+(2 * r).toFixed(2)} mm), so they come to a ridge a little below the full height. Lower Rounded top edge to keep them flat on top.`];
 }
 
 // ---------- scallops ----------
@@ -273,14 +278,55 @@ function trayParts(o, art) {
   return { solids: [...one, ...two], raised, long, notes, partOf: partOf(base) };
 }
 
+// ---------- rollers ----------
+/**
+ * A stamp wrapped around a tube. Heights are measured outward from the hole. To have no
+ * seam, the unrolled surface is laid out as a flat ring: once around the roller is once
+ * around the ring, and one end of the roller is its inner edge. `bend` in roller.js then
+ * stands the finished mesh up as a tube.
+ */
+function rollerParts(o, drawn, size) {
+  const r = rollerSize(o, size), depth = o.relief, sunken = o.rollerPattern === 'sunken', notes = [];
+  if (r.error) throw Error(r.error);
+  if (r.hole < o.rollerHole) notes.push(`The roller is ${+(2 * r.radius).toFixed(1)} mm across, so the hole is ${r.hole ? `only ${r.hole} mm` : 'left out'}. A larger drawing or more blank space makes room for a bigger one.`);
+  let art = o.rollerAround === 'height' ? drawn.map(p => p.map(q => ({ X: -q.Y, Y: q.X }))) : drawn;
+  const L = r.around * U, half = r.length * U / 2, R = r.radius * U, pitch = L / r.times, turns = r.turns;
+  const { grow, ...profile } = stampProfile(o, r.radius - r.hole / 2 - (sunken ? depth : 0), depth, sunken);
+  // Copies past both ends of one turn, so an offset sees what lies on the other side of the seam.
+  const spare = (o.stampTaper + o.topRound + 1) * U, copies = [];
+  const window = (x, y) => [[{ X: -x, Y: -y }, { X: x, Y: -y }, { X: x, Y: y }, { X: -x, Y: y }].map(q => ({ X: Math.round(q.X), Y: Math.round(q.Y) }))];
+  for (let i = Math.floor(-spare / pitch) - 1; (i - 1) * pitch < L + spare; i++) { const by = Math.round((i + 0.5) * pitch - L / 2); copies.push(...art.map(p => p.map(q => ({ X: q.X + by, Y: q.Y })))); }
+  const tall = half + spare; // the ends are only cut off once the outline is final
+  art = both(offset(offset(union(copies, []), 0.02), -0.02), window(L / 2 + spare, tall));
+  // Lays one turn, and a hair more so its ends join up, out as a ring.
+  const lay = ps => {
+    const step = L / turns, out = both(ps, window(L / 2 + 0.05 * U, half)).map(p => p.flatMap((a, i) => {
+      const b = p[(i + 1) % p.length], on = [a], up = b.X > a.X;
+      const from = up ? Math.floor(a.X / step) + 1 : Math.ceil(a.X / step) - 1;
+      for (let k = from; up ? k * step < b.X : k * step > b.X; k += up ? 1 : -1) on.push({ X: k * step, Y: a.Y + (b.Y - a.Y) * (k * step - a.X) / (b.X - a.X) });
+      return on;
+    }).map(q => { const rho = R + half - q.Y; return { X: Math.round(rho * Math.cos(q.X / R)), Y: Math.round(rho * Math.sin(q.X / R)) }; }));
+    return union(out, []);
+  };
+  const circle = (rho, way) => Array.from({ length: turns }, (_, i) => ({ X: Math.round(rho * Math.cos(way * i * 2 * Math.PI / turns)), Y: Math.round(rho * Math.sin(way * i * 2 * Math.PI / turns)) }));
+  const ring = [circle(R + 2 * half, 1), circle(R, -1)];
+  const at = z => { const shape = lay(offset(art, grow(z))); return sunken ? offset(offset(cut(ring, shape), -0.03), 0.03) : shape; };
+  const part = profile.straight ? upright(profile.top, at(profile.top)) : sloped(profile.levels, at);
+  // What the nozzle has to print, unrolled: the lines themselves, or what stands between sunken ones.
+  const flat = both(art, window(L / 2, half)), face = sunken ? cut(window(L / 2, half), flat) : flat;
+  if (!(areaOf(face) > 0.2 * U * U)) throw Error('The pattern covers the whole roller. Leave some of the drawing out, or let it stick out instead.');
+  notes.push(...roundNote(o, depth, face, sunken ? 'strips between the sunken lines are' : undefined));
+  return { solids: [upright(profile.levels[0], ring), part], raised: upright(profile.top, face), notes, roller: r };
+}
+
 // Says when the finest outlines are narrower than the printer's nozzle, or '' when all is well.
 // `edge` is the tip of the cutting wall and `art` the raised drawing.
-function tooThin(edge, art, nozzle) {
+function tooThin(edge, art, nozzle, where = 'stamp') {
   const r = 0.475 * nozzle; // just under half, so a wall exactly as wide as the nozzle passes
   const enough = ps => ps.length > 0 && areaOf(ps) > 0.5 * U * U;
   const narrow = ps => enough(cut(ps, offset(offset(offset(ps, -r), r), 0.1)));
   const shut = art.length ? offset(offset(art, r), -r) : [];
-  const parts = [narrow(edge) && 'parts of the cutting edge', narrow(art) && 'some raised lines', enough(cut(shut, offset(art, 0.1))) && 'some gaps in the stamp'].filter(Boolean);
+  const parts = [narrow(edge) && 'parts of the cutting edge', narrow(art) && 'some raised lines', enough(cut(shut, offset(art, 0.1))) && `some gaps in the ${where}`].filter(Boolean);
   if (!parts.length) return '';
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return `${list[0].toUpperCase()}${list.slice(1)} are under ${nozzle} mm wide, so they may not print well with this nozzle.`;
@@ -319,7 +365,7 @@ function plan(src, o) {
 
   // The solid is everything these parts cover. Each starts at z = 0.
   // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
-  const solids = []; let base, top, edge, raised, partOf, long = 0, drawn = 0;
+  const solids = []; let base, top, edge, raised, roller, partOf, long = 0, drawn = 0;
   if (cutter) {
     let lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
     let thin = [];
@@ -358,13 +404,17 @@ function plan(src, o) {
   } else if (o.type === 'tray') {
     const parts = trayParts(o, place(src.art));
     solids.push(...parts.solids); raised = parts.raised; long = parts.long; partOf = parts.partOf; notes.push(...parts.notes);
+  } else if (o.type === 'roller') {
+    const parts = rollerParts(o, place(src.art), size);
+    solids.push(...parts.solids); ({ raised, roller } = parts); notes.push(...parts.notes);
   } else {
     let art = place(src.art);
     if (o.type === 'stamp') {
       base = o.plate === 'follow' ? join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6) : plateAround(art, o.plate, o.plateMargin * U);
       ({ edge: base, long } = scalloped(o, base));
       top = o.plateHeight + o.relief;
-      solids.push(upright(o.plateHeight, base), raised = stampPart(o, o.plateHeight, o.relief, art));
+      solids.push(upright(o.plateHeight, base), stampPart(o, o.plateHeight, o.relief, art));
+      raised = upright(top, art); notes.push(...roundNote(o, o.relief, art));
     } else {
       const outside = o.outerBorder === 'stamp', gap = o.wall / 2 + o.gap;
       let line = [], keep = [];
@@ -384,13 +434,15 @@ function plan(src, o) {
       top = o.plateHeight + o.bladeHeight;
       const relief = Math.min(o.relief, o.bladeHeight - 0.5);
       solids.push(upright(o.plateHeight, base));
-      if (areaOf(art) > 0.2 * U * U) solids.push(raised = stampPart(o, o.plateHeight, relief, art));
-      else if (areaOf(whole) > 0) notes.push('Only an outline was found, so there is nothing inside it to stamp.');
+      if (areaOf(art) > 0.2 * U * U) {
+        solids.push(stampPart(o, o.plateHeight, relief, art));
+        raised = upright(o.plateHeight + relief, art); notes.push(...roundNote(o, relief, art));
+      } else if (areaOf(whole) > 0) notes.push('Only an outline was found, so there is nothing inside it to stamp.');
       solids.push(edge = wallPart(o, o.plateHeight, top, ring));
     }
   }
-  const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle);
-  return { solids, drawn, notes, size, nat, thin, long, partOf };
+  const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle, roller ? 'pattern' : 'stamp');
+  return { solids, roller, drawn, notes, size, nat, thin, long, partOf };
 }
 
 /** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
@@ -404,16 +456,17 @@ export function check(src, o) {
 
 /** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
 export function build(src, o) {
-  const { solids, drawn, notes, size, nat, partOf } = plan(src, o);
+  const { solids, roller, drawn, notes, size, nat, partOf } = plan(src, o);
 
   for (const r of [0.02, 0.035, 0.05, 0.08]) {
     const sections = slice(solids, r);
     if (sections.length < 2) throw Error('The shape is too thin to build at this size.');
     let mesh = null;
-    try { mesh = skin(sections); } catch { /* retry with a wider clean-up */ }
+    try { mesh = skin(sections); if (roller) mesh = bend(mesh, roller); mesh = finish(mesh); } catch { /* retry with a wider clean-up */ }
     if (mesh && mesh.open === 0) {
       const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
-      return { ...mesh, parts: partOf && partsOf(mesh.positions, partOf), drawn, notes, size, natural: nat, overall: [b.w / U, b.h / U, sections.at(-1).z], pieces: pieces(foot).length };
+      const across = roller && 2 * (roller.hole / 2 + sections.at(-1).z), overall = roller ? [across, across, roller.length] : [b.w / U, b.h / U, sections.at(-1).z];
+      return { ...mesh, parts: partOf && partsOf(mesh.positions, partOf), drawn, notes, size, natural: nat, overall, pieces: pieces(foot).length };
     }
   }
   throw Error('This shape could not be made into a closed solid. Try a slightly different size or wall thickness.');
@@ -504,6 +557,10 @@ function skin(sections) {
     fill([[changed(s), s.z], [changed(next), next.z]], true);
   });
   fill([[all(sections[0]), 0]], false);
+  return { v, tri };
+}
+// Checks that the surface is closed, and lists its triangles.
+function finish({ v, tri }) {
   // Every edge must be walked equally often in both directions.
   const N = v.length / 3, edge = new Map(); let open = 0, volume = 0;
   for (let i = 0; i < tri.length; i += 3) for (let j = 0; j < 3; j++) {

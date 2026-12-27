@@ -2,7 +2,7 @@
 // so they change as a slider moves. Pressing "Make 3D model" is not needed.
 import { OPTIONS, TYPES, defaultFor } from '../src/options.js';
 import { PRINTERS } from '../src/bambu.js';
-import { wallProfile } from '../src/profile.js';
+import { stampProfile, wallProfile } from '../src/profile.js';
 import { scallops as lay } from '../src/scallop.js';
 import { small } from './inches.js';
 
@@ -36,6 +36,12 @@ function wide(y, x0, x1, from, name, value, at) {
 }
 const pointer = (x0, y0, x1, y1) => `<line x1="${x0}" y1="${y0}" x2="${f(x1)}" y2="${f(y1)}" class="lead"/><circle cx="${f(x1)}" cy="${f(y1)}" r="2.5" class="hot"/>`;
 
+/** The outline of a raised line from a to b, sliced across, or of a sunken one. Up one side and down the other. */
+function raisedLine(s, z0, relief, a, b, sunken = false) {
+  const { levels, grow } = stampProfile(s, z0, relief, sunken), at = z => Math.max(grow(z), (a - b) / 2);
+  return [...levels.map(z => [a - at(z), z]), ...[...levels].reverse().map(z => [b + at(z), z])];
+}
+
 // ---------- side view, sliced in half ----------
 // `s` holds the settings in mm. Returns the drawing and where things ended up.
 function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9, bar = false, cut = '' } = {}) {
@@ -57,8 +63,7 @@ function side(type, s, { cx = 118, bottom = 160, fitH = 130, fitW = 205, max = 9
   } else out += rect(X(-half), Y(z0), X(half), Y(0), cut === 'plate' ? 'hot' : 'solid');
   // The raised drawing: three lines of it, the outer two reaching as far out as it can.
   const lines = cutter ? [] : [[-inner, -inner + 3.4], [-1.7, 1.7], [inner - 3.4, inner]].filter(([a, b]) => b > a);
-  const spread = cutter ? 0 : s.stampTaper / 2;
-  for (const [a, b] of lines) out += poly([[X(a - spread), Y(z0)], [X(a), Y(z0 + relief)], [X(b), Y(z0 + relief)], [X(b + spread), Y(z0)]], 'solid');
+  for (const [a, b] of lines) out += poly(raisedLine(s, z0, relief, a, b).map(([x, z]) => [X(x), Y(z)]), 'solid');
   if (prof) for (const c of [-d, d]) out += poly(wallAt(c), 'solid');
   return { out, X, Y, k, d, z0, top, relief, half, inner, border, prof, wallAt, right: X(half), left: X(-half) };
 }
@@ -140,8 +145,55 @@ function trayClay(cx, y, k, design, cls) {
   return poly([[-half, t], ...inside, [half, t], [half + run - 1.5, t + rise], [half + run + 1.5, rise + 1], [half + 1.5, 0], [-half - 1.5, 0], [-half - run - 1.5, rise + 1], [-half - run + 1.5, t + rise]].map(([x, z]) => [cx + x * k, y - z * k]), cls);
 }
 
+// ---------- rollers ----------
+// Where the lines of the pattern are, as degrees around the roller.
+const SPOTS = [18, 54, 90, 126, 162, 198, 234, 270, 306, 342];
+/** A roller seen from its end, sliced across. The pattern is a few lines of it. `hot` is the hole or the pattern to point out. */
+function rollerEnd(s, { cx = 118, cy = 96, fit = 82, hot = '', radius = 16 } = {}) {
+  const sunken = s.rollerPattern === 'sunken', depth = sunken ? Math.min(s.relief, radius * 0.6) : s.relief, far = radius + (sunken ? 0 : depth), k = Math.min(5, fit / far);
+  const at = (r, a) => [cx + r * k * Math.cos(a), cy - r * k * Math.sin(a)], half = 2, base = sunken ? radius - depth : radius;
+  const pts = SPOTS.flatMap(d => {
+    const mid = d * Math.PI / 180, line = raisedLine(s, base, depth, -half, half, sunken), room = Math.PI / SPOTS.length * 0.98;
+    // A sunken line runs down one side and up the other.
+    const spot = (sunken ? [...line.slice(0, line.length / 2).reverse(), ...line.slice(line.length / 2).reverse()] : line).map(([x, r]) => [r, mid + Math.max(-room, Math.min(room, x / radius))]);
+    const from = spot.at(-1)[1], to = mid + 2 * Math.PI / SPOTS.length - (spot.at(-1)[1] - mid); // the plain surface up to the next one
+    return [...spot, ...[1, 2, 3, 4, 5].map(i => [radius, from + (to - from) * i / 6])].map(p => at(...p));
+  });
+  const hole = Math.min(s.rollerHole, Math.max(0, 2 * (radius - (sunken ? depth : 0) - 1.5))) / 2;
+  const line = SPOTS.map(d => raisedLine(s, base, depth, -half, half, sunken).map(([x, r]) => at(r, d * Math.PI / 180 + x / radius)));
+  return { at, k, radius, depth, base, far, hole, cx, cy,
+    out: poly(pts, 'solid') + (hot === 'pattern' ? line.map(p => poly(p, sunken ? 'hot soft' : 'hot')).join('') : '') + (hole > 0 ? oval(cx, cy, hole * k, hole * k, hot === 'hole' ? 'hot' : 'sheet') : '') };
+}
+/** The surface of a roller unrolled flat, with the pattern as often as it goes around. The next turn shows dashed. */
+function unrolled(s, { hot = '', x0 = 14, y0 = 26, fitW = 236, fitH = 118 } = {}) {
+  const high = s.rollerAround === 'height', w = high ? 80 : 58, h = high ? 58 : 80, real = 40 / w; // a drawing that goes 40 mm around
+  const n = Math.min(Math.round(s.rollerRepeat), 12), gap = s.rollerGap / real, ends = s.rollerEnds / real, pitch = w + gap;
+  const k = Math.min(1.2, fitW / (n * pitch), fitH / (h + 2 * ends)), X = x => x0 + x * k, Y = y => y0 + y * k, wide = n * pitch, tall = h + 2 * ends;
+  const one = (i, cls) => `<g transform="translate(${f(X(i * pitch + w / 2))} ${f(Y(ends + h / 2))}) scale(${f(k)})${high ? ' rotate(-90)' : ''} translate(-2 0)">${path(LEAF, cls)}${cls === 'solid' ? path(VEIN, 'vein') : ''}</g>`;
+  let out = rect(X(0), Y(0), X(wide), Y(tall), 'far');
+  for (let i = 0; i < n; i++) { if (hot === 'gap' && gap > 0) out += rect(X(i * pitch + w), Y(0), X((i + 1) * pitch), Y(tall), 'hot soft'); out += one(i, 'solid'); }
+  if (hot === 'ends') out += rect(X(0), Y(0), X(wide), Y(ends), 'hot') + rect(X(0), Y(tall - ends), X(wide), Y(tall), 'hot');
+  return { out, X, Y, k, n, w, h, gap, ends, pitch, wide, tall };
+}
+/** A roller lying down, with the drawing on it. */
+function lying(cx, cy, r, long, turn, on) {
+  return rect(cx - long / 2, cy - r, cx + long / 2, cy + r, 'far') + oval(cx + long / 2, cy, r * 0.35, r, 'far') + oval(cx - long / 2, cy, r * 0.35, r, 'solid')
+    + `<g transform="translate(${cx + 6} ${cy}) scale(${f(r / 52)})${turn ? ' rotate(90)' : ''}">${path(LEAF, on ? 'hot' : 'solid')}${path(VEIN, 'vein')}</g>`;
+}
+const FLAT = 'The surface unrolled flat';
+const upTo = s => (s.rollerAround === 'height' ? 'height' : 'width');
+/** One raised or sunken line, enlarged. Used where the shape of a line is what changes. */
+function lineUp(type, s) {
+  const sunken = type === 'roller' && s.rollerPattern === 'sunken', depth = s.relief, wide = 4, spread = s.stampTaper / 2 + (sunken ? Math.min(s.topRound, depth) : 0);
+  const base = Math.min(3, depth), k = Math.min(26, 112 / (depth + base), 95 / (wide / 2 + spread + 1.5)), cx = 118, X = x => cx + x * k, Y = z => 150 - z * k;
+  const line = raisedLine(s, base, depth, -wide / 2, wide / 2, sunken), end = Math.max(wide / 2 + spread + 1.5, 95 / k), pts = line.map(([x, z]) => [X(x), Y(z)]), top = base + depth, m = line.length / 2;
+  const out = sunken ? poly([[X(-end), Y(0)], [X(-end), Y(top)], ...pts.slice(0, m).reverse(), ...pts.slice(m).reverse(), [X(end), Y(top)], [X(end), Y(0)]], 'solid') : rect(X(-end), Y(base), X(end), Y(0), 'solid') + poly(pts, 'solid');
+  const under = type === 'roller' ? 'Roller' : 'Plate';
+  return { out: out + text(cx, 172, `Close-up of one ${sunken ? 'sunken' : 'raised'} line on the ${under.toLowerCase()}`, 'sub', 'middle'), X, Y, k, base, top, wide, sunken, end };
+}
+
 // ---------- one picture for each input ----------
-const NOTE = 'Side view, sliced in half', TOP = 'View from above';
+const END = 'From the end, sliced across', NOTE = 'Side view, sliced in half', TOP = 'View from above';
 // A setting that is off shows an example, so there is something to see.
 const example = (s, id, v) => (s[id] > 0 ? [s, ''] : [{ ...s, [id]: v }, ` It is off now, and the picture shows ${mm(v)}.`]);
 
@@ -179,8 +231,8 @@ const PICTURES = {
   lines: () => [TOP, 'Only the lines in use go into the 3D model. Lines you leave out show dashed, and clicking one again brings it back. The others keep their size.',
     oval(130, 92, 100, 68, 'line', 'stroke-width="6"') + oval(95, 92, 22, 32, 'line', 'stroke-width="6"') + oval(165, 92, 22, 32, 'dash')
       + path('M186 104l0 26l7 -6l5 12l6 -3l-5 -11l9 -1z', 'hot') + pointer(252, 60, 187, 86) + label(256, 60, 'Left out') + pointer(252, 24, 196, 40) + label(256, 24, 'In use')],
-  x: () => [TOP, 'A bigger number makes it wider.', leaf(165, 82, 1.4) + wide(158, 165 - 27 * 1.4, 165 + 31 * 1.4, 140, 'Width', '', [165, 172, 'middle'])],
-  y: () => [TOP, 'A bigger number makes it taller.', leaf(150, 95, 1.6) + tall(222, 95 - 64, 95 + 64, 200, 'Height', '')],
+  x: (s, type) => [TOP, `A bigger number makes it wider.${type === 'roller' ? (upTo(s) === 'width' ? ' The width goes around the roller, so the roller gets thicker.' : ' The width runs along the roller, so the roller gets longer.') : ''}`, leaf(165, 82, 1.4) + wide(158, 165 - 27 * 1.4, 165 + 31 * 1.4, 140, 'Width', '', [165, 172, 'middle'])],
+  y: (s, type) => [TOP, `A bigger number makes it taller.${type === 'roller' ? (upTo(s) === 'height' ? ' The height goes around the roller, so the roller gets thicker.' : ' The height runs along the roller, so the roller gets longer.') : ''}`, leaf(150, 95, 1.6) + tall(222, 95 - 64, 95 + 64, 200, 'Height', '')],
   lock: s => [TOP, s.lock ? 'On: width and height change together, so the drawing keeps its shape.' : 'Off: width and height change on their own, so the drawing can stretch.',
     choices([[true, 'On'], [false, 'Off']], s.lock, (on, cx) => leaf(cx, 82, 0.75, 0.75, 'dash') + (on ? leaf(cx, 82, 1.25) : leaf(cx, 82, 1.9, 0.75)))],
   scale: () => [TOP, 'Multiplies the size set in the SVG file. 2 is twice as wide and twice as tall.', leaf(80, 92, 0.75) + arrow(128, 92, 172, 92, end) + leaf(245, 92, 1.5) + text(80, 150, '1×', 'sub', 'middle') + text(245, 176, '2×', 'name', 'middle')],
@@ -239,11 +291,28 @@ const PICTURES = {
   },
 
   relief(s, type) {
+    if (type === 'roller') {
+      const v = rollerEnd(s, { hot: 'pattern' }), up = [v.far, v.far - v.depth].map(r => v.cy - r * v.k);
+      return [END, s.rollerPattern === 'sunken' ? 'A bigger number makes the pattern sink deeper into the roller, so it stands taller in the clay.' : 'A bigger number makes the pattern stick out farther, so it presses deeper.',
+        v.out + tall(236, up[0], up[1], v.cx + 2 * v.k, s.rollerPattern === 'sunken' ? 'Depth' : 'Height', mm(s.relief))];
+    }
     const v = side(type, s, type === 'stamp' ? { max: 11 } : {}), x = v.X(type === 'stamp' ? v.half : v.d);
     return [NOTE, 'A bigger number makes the raised drawing taller, so it can press deeper.' + (type === 'stamp' ? '' : ' The cutter around it stays the same.'),
       v.out + tall(type === 'stamp' ? v.right + 20 : v.right + 22, v.Y(v.z0 + v.relief), v.Y(v.z0), type === 'stamp' ? v.X(v.inner) + 3 : x + 6, 'Stamp height', mm(v.relief))];
   },
+  topRound(given, type) {
+    const [s, off] = example(given, 'topRound', Math.min(0.8, given.relief)), v = lineUp(type, s), r = Math.min(s.topRound, s.relief), side = v.wide / 2, d = v.sunken ? 1 : -1, slope = s.stampTaper / 2;
+    const x = side + (v.sunken ? slope : 0), low = v.top - r;
+    const from = r * v.k < 14 ? v.X(x + d * r) : v.X(x + d * r * 0.3);
+    return [NOTE, `Rounds the corner where the side of a ${v.sunken ? 'sunken' : 'raised'} line meets the top. A bigger number makes a rounder, softer edge. Below the round, the line keeps its width.${off}`,
+      v.out + path([-1, 1].map(m => `M${f(v.X(m * x))} ${f(v.Y(low))}V${f(v.Y(v.top))}H${f(v.X(m * (x + d * r)))}`).join(''), 'trace') + tall(226, v.Y(v.top), v.Y(low), from, 'Rounding', mm(r))];
+  },
   stampTaper(given, type) {
+    if (type === 'roller') {
+      const [s, off] = example(given, 'stampTaper', 1), v = lineUp(type, { ...s, topRound: 0 }), x = v.wide / 2, z = v.sunken ? v.top : v.base;
+      return [NOTE, (v.sunken ? 'A bigger number makes each sunken line wider toward the surface, so the clay comes out of it more easily.' : 'A bigger number makes each raised line thicker toward the roller, so pressing harder prints it wider.') + off,
+        v.out + path([-x, x].map(m => `M${f(v.X(m))} ${f(v.Y(v.top))}V${f(v.Y(v.base))}`).join(''), 'inside') + pointer(228, 26, v.X(x + s.stampTaper / 4), v.Y(v.sunken ? z - s.relief * 0.2 : z + s.relief * 0.2)) + label(232, 26, v.sunken ? 'Extra at the top' : 'Extra at the roller', `+${mm(s.stampTaper)}`)];
+    }
     const [s, off] = example(given, 'stampTaper', 1.5), v = side(type, s, type === 'stamp' ? { max: 11 } : {}), a = 1.7 + s.stampTaper / 2;
     return [NOTE, 'A bigger number makes each raised line thicker toward the plate, so pressing harder prints it wider.' + off,
       v.out + path([-1.7, 1.7].map(x => `M${f(v.X(x))} ${f(v.Y(v.z0 + v.relief))}V${f(v.Y(v.z0))}`).join(''), 'inside')
@@ -264,6 +333,28 @@ const PICTURES = {
   plateMargin(s) {
     const v = side('stamp', s, { max: 11, bottom: 130, fitH: 100 });
     return [NOTE, 'How far the plate sticks out past the drawing. A bigger number makes a bigger plate.', v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
+  },
+  rollerPattern: s => [END, 'Sticks out: the pattern is pressed into the clay. Sinks in: the clay fills the pattern, so it stands up from the surface.',
+    choices([['raised', 'Sticks out'], ['sunken', 'Sinks in']], s.rollerPattern, (id, cx, on) => rollerEnd({ ...s, rollerPattern: id, relief: 3, stampTaper: 0, topRound: 0, rollerHole: 8 }, { cx, cy: 84, fit: 56, hot: on ? 'pattern' : '' }).out)],
+  rollerAround: s => ['The roller on its side', 'Which side of the drawing wraps around the roller. That side sets how thick the roller is, and the other one how long it is.',
+    choices([['width', 'Width goes around'], ['height', 'Height goes around']], s.rollerAround, (id, cx, on) => lying(cx, 84, 42, 104, id === 'width', on))],
+  rollerRepeat(s) {
+    const v = unrolled(s), n = Math.round(s.rollerRepeat);
+    return [FLAT, `How often the pattern goes around in one turn. Each one keeps its size, so a bigger number makes a thicker roller.${n > v.n ? ` The picture shows ${v.n}.` : ''}`,
+      v.out + arrow(v.X(0), v.Y(v.tall) + 14, v.X(v.wide), v.Y(v.tall) + 14) + label(Math.max(v.X(v.wide / 2), 60), v.Y(v.tall) + 26, `${n}× around`, '', 'middle')];
+  },
+  rollerGap(given) {
+    const [s, off] = example(given, 'rollerGap', 10), v = unrolled({ ...s, rollerRepeat: Math.min(s.rollerRepeat, 3) }, { hot: 'gap', y0: 44, fitH: 104, fitW: 200 }), a = v.pitch * v.n - v.gap, b = v.pitch * v.n;
+    return [FLAT, 'Empty space between where the pattern ends and where it starts again. At 0 they meet, which suits a repeating pattern. A bigger number makes a thicker roller.' + off,
+      v.out + wide(28, v.X(a), v.X(b), v.Y(0), 'Blank space', mm(s.rollerGap), [Math.max(v.X(b) + 26, 190), 24, 'start']) + text(v.X(0), v.Y(v.tall) + 18, 'One turn', 'sub')];
+  },
+  rollerEnds(given) {
+    const [s, off] = example(given, 'rollerEnds', 3), v = unrolled({ ...s, rollerRepeat: 1 }, { hot: 'ends', fitW: 190, fitH: 140, y0: 24 });
+    return [FLAT, 'A smooth band at each end of the roller, past the pattern. A bigger number makes a longer roller.' + off, v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.ends), v.X(v.wide) + 3, 'Each end', mm(s.rollerEnds))];
+  },
+  rollerHole(given) {
+    const [s, off] = example(given, 'rollerHole', 8), v = rollerEnd({ ...s, relief: 2, stampTaper: 0, topRound: 0 }, { hot: 'hole', radius: Math.max(16, s.rollerHole / 2 + 5) }), r = v.hole * v.k;
+    return [END, 'For a dowel or rod to roll it with. 0 makes the roller solid. It gets smaller by itself when the roller is too thin for it.' + off, v.out + wide(v.cy, v.cx - r, v.cx + r, v.cy, 'Hole', mm(s.rollerHole), [232, v.cy, 'start']) + guides(`M${f(v.cx + r)} ${f(v.cy)}H228`)];
   },
   outerBorder: s => [TOP, { cut: 'The outermost line of the drawing is the cutter, and what is inside it is stamped.', stamp: 'The outermost line is stamped too, so it leaves a border in the clay. The cutter goes just outside it, at the gap you set.' }[s.outerBorder],
     choices([['cut', 'It is the cutter'], ['stamp', 'Stamped, cut outside']], s.outerBorder, (id, cx, on) => {
@@ -325,11 +416,12 @@ const PICTURES = {
       return rect(cx - w / 2, 136 - h, cx + w / 2, 136, on ? 'hot' : 'far') + oval(cx, 136 - h / 2, 10, 10, 'line', 'stroke-width="3" style="stroke:var(--bg)"');
     })],
   nozzle(s, type) {
+    const flat = type === 'stamp' || type === 'roller';
     // The nozzle above the finest wall, both at the same scale.
-    const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(type === 'stamp' ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;
+    const n = +s.nozzle, k = 60, cx = 130, r = n * k / 2, y = 92, w = Math.min(flat ? 1 : Math.min(s.edge, s.wall), 2.4) * k / 2;
     const half = side => poly([[r, y], [r, 50], [r + 16, 30], [r + 16, 10], [78, 10], [78, 48], [r + 20, y]].map(([dx, dy]) => [cx + side * dx, dy]), 'solid');
     return [NOTE, 'The hole in the printer’s nozzle that plastic comes out of. A wall thinner than the hole may not print, and a line appears under this input when your model has one. The Bambu Studio file is set up for this size.',
-      half(-1) + half(1) + rect(cx - r, 50, cx + r, y, 'hot') + rect(cx - w, 100, cx + w, 180, 'solid') + text(cx + w + 12, 160, type === 'stamp' ? 'A raised line' : 'Tip of the wall', 'sub')
+      half(-1) + half(1) + rect(cx - r, 50, cx + r, y, 'hot') + rect(cx - w, 100, cx + w, 180, 'solid') + text(cx + w + 12, 160, flat ? 'A raised line' : 'Tip of the wall', 'sub')
         + pointer(238, 70, cx + r - 3, 70) + label(242, 70, 'Nozzle size', mm(n))];
   },
   filament: s => ['Spools from the side', 'The Bambu Studio file uses the temperatures and speeds for this filament. The model and the STL stay the same.',
@@ -364,9 +456,14 @@ const OVERVIEW = {
       v.out + text(X(0), y - 7, 'Part 1', 'name', 'middle') + pointer(256, 28, X(28), y + 6) + text(260, 33, 'Part 2') + text(X(0), Y(3) + 5, 'Clay', 'sub', 'middle')
       + wide(100, X(22), X(31), Y(0), 'Offset', '', [X(31) + 26, 100, 'start']) + trayClay(118, 170, 3.4, 'none', 'far') + arrow(118, 122, 118, 150, end) + text(130, 134, 'Push', 'sub') + text(236, 152, 'The tray', 'name')];
   },
+  roller() {
+    const v = rollerEnd(plain('roller'), { cx: 112, cy: 95, fit: 84 }), r = v.hole * v.k, top = v.cy - v.far * v.k;
+    return ['A stamp wrapped around a cylinder, to roll a texture onto clay. The drawing sets how thick the roller is.', v.out + tall(214, top, top + v.depth * v.k, v.cx + 2 * v.k, 'Stamp height') + pointer(226, 100, v.cx + r * 0.6, 100) + text(232, 105, 'Hole for a rod')
+      + pointer(226, 158, v.at(v.radius, -Math.PI / 5)[0], v.at(v.radius, -Math.PI / 5)[1]) + text(232, 163, 'Plain surface')];
+  },
 };
 
-const NAMES = { scallopSpacing: 'Spacing', tray: 'Tray', cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
+const NAMES = { roller: 'Roller', scallopSpacing: 'Spacing', tray: 'Tray', cutoff: 'Darkness cutoff', speck: 'Ignore spots smaller than', swap: 'Swap dark and light', even: 'Even out shadows', kinds: 'Lines and shapes', lines: 'Lines in use', x: 'Width (X)', y: 'Height (Y)', lock: 'Keep proportions', scale: 'Scale', mirror: 'Mirror left to right', cutter: 'Cutter', stamp: 'Stamp', cutterstamp: 'Cutter stamp' };
 export const hasPicture = id => id in PICTURES;
 
 /** @returns {{title, view, sentence, svg}} the picture for an input, or for the whole type when `id` is empty */
@@ -374,6 +471,6 @@ export function guide(id, type, settings) {
   const s = { ...settings };
   // While a number is being typed it may be missing or impossible: draw the nearest one that works.
   for (const [k, d] of Object.entries(OPTIONS)) if (typeof d.value === 'number') s[k] = Number.isFinite(+s[k]) && s[k] !== '' ? Math.min(Math.max(+s[k], d.min), d.max ?? 500) : defaultFor(k, type);
-  const [view, sentence, art] = id ? PICTURES[id](s, type) : [NOTE, ...OVERVIEW[type]()];
+  const [view, sentence, art] = id ? PICTURES[id](s, type) : [type === 'roller' ? END : NOTE, ...OVERVIEW[type]()];
   return { title: NAMES[id || type] ?? OPTIONS[id].label, view, sentence, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${view}. ${sentence}"><defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="hot"/></marker></defs>${art}</svg>` };
 }

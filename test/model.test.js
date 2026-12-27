@@ -210,3 +210,41 @@ test('a corner gets a scallop of its own, and opposite sides match', () => {
   near(x0, -x1, 0.05); near(y0, -y1, 0.05); assert.ok(x1 > 55 && x1 < 62);
   assert.match(make(svg(`<path d="M0 0L50 60L100 0" ${line}/>`), { scallops: true, handles: 'none' }).notes.join(), /does not close/);
 });
+
+// ---------- rounded top edges and rollers ----------
+test('the top edge of a stamp is rounded, on top of any taper', () => {
+  const o = { type: 'stamp', topRound: 0.8 }, m = makeModel(circle, o), t = z => slice(m, z) / ring(40, 1);
+  assert.equal(m.overall[2], 6); near(t(4), 2, 0.05); near(t(5.1), 2, 0.05);
+  for (const z of [5.4, 5.7, 5.9]) near(t(z), 2 - 2 * (0.8 - Math.sqrt(0.64 - (z - 5.2) ** 2)), 0.06);
+  near(slice(makeModel(circle, { ...o, stampTaper: 1.5 }), 3.01) / ring(40, 1), 3.5, 0.15);
+  assert.doesNotMatch(m.notes.join(), /ridge/); assert.match(makeModel(circle, { type: 'stamp', topRound: 1.5 }).notes.join(), /ridge/);
+});
+const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10, relief: 2, ...o });
+test('a roller: the width goes around, and the pattern sticks out or sinks in', () => {
+  const R = 100 / 2 / Math.PI, tube = Math.PI * (R * R - 25) * 50, out = roller({}), sunk = roller({ rollerPattern: 'sunken' });
+  near(out.overall[0], 2 * (R + 2), 0.01); assert.equal(+out.overall[2].toFixed(2), 50); near(sunk.overall[0], 2 * R, 0.01);
+  near(out.volume, tube + 0.8 * Math.PI * ((R + 2) ** 2 - R * R) * 40, 30); near(sunk.volume, tube - 0.8 * Math.PI * (R * R - (R - 2) ** 2) * 40, 30);
+  near(slice(out, 2), Math.PI * (R * R - 25), 1); near(slice(out, 25), Math.PI * (R * R - 25) + 0.8 * Math.PI * ((R + 2) ** 2 - R * R), 1);
+  near(roller({ rollerHole: 0 }).volume - out.volume, Math.PI * 25 * 50, 5);
+});
+test('a roller: turning the drawing, repeats and blank space set its size', () => {
+  const across = o => roller({ rollerPattern: 'sunken', ...o }).overall.map(n => +(n * Math.PI).toFixed(1)), long = o => +roller(o).overall[2].toFixed(1);
+  near(across({ rollerGap: 20 })[0], 120, 0.1); near(across({ rollerRepeat: 2, rollerGap: 5 })[0], 210, 0.1);
+  near(across({ rollerAround: 'height' })[0], 40, 0.1); assert.equal(long({ rollerAround: 'height' }), 110);
+  assert.match(roller({ rollerAround: 'height' }).notes.join(), /hole is only 9.5 mm/);
+  assert.throws(() => roller({ x: 20, rollerPattern: 'sunken' }), /mm across. Use a larger size/);
+});
+test('a roller: a pattern that meets itself has no seam', () => {
+  // A band all the way around is one smooth ring, whether or not it is tapered and rounded.
+  const band = svg('<path d="M0 10H100V20H0Z"/><path d="M40 0H60V30H40Z"/>', 'viewBox="0 0 100 30"'), R = 50 / Math.PI;
+  for (const o of [{}, { stampTaper: 1, topRound: 0.5 }]) for (const rollerPattern of ['raised', 'sunken']) {
+    const m = roller({ ...o, rollerPattern, rollerEnds: 2 }, band), sunken = rollerPattern === 'sunken';
+    near(slice(m, 17), Math.PI * ((sunken ? R - 2 : R + 2) ** 2 - 25), 1);
+  }
+});
+test('a roller: seen from outside, the pattern reads like the drawing unless mirrored', () => {
+  // A dot to the upper right of the middle. The middle of the drawing faces the front, which is -y.
+  const art = svg('<path d="M0 18H100V22H0Z"/><path d="M60 0H70V8H60Z"/>', 'viewBox="0 0 100 40"');
+  const side = mirror => { const p = roller({ mirror }, art).positions; let x = 0, n = 0; for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 24 && Math.hypot(p[i], p[i + 1]) > 17.5) { assert.ok(p[i + 1] < 0); x += p[i]; n++; } return x / n; };
+  assert.ok(side(false) > 5); assert.ok(side(true) < -5);
+});

@@ -3,6 +3,7 @@ import { toStl } from '../src/stl.js';
 import { toBambu, PRINTERS } from '../src/bambu.js';
 import { GROUPS, NEEDS, PRINTER } from './controls.js';
 import { growth } from './guide.js';
+import { rollerSize } from '../src/roller.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
 import { isPicture, readPicture } from './picture.js';
@@ -16,6 +17,7 @@ const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 
 const SHOWS = {
   '../examples/10-stamped-border.svg': { type: 'cutterstamp', outerBorder: 'stamp' },
   '../examples/11-snowflake-tray.svg': { type: 'tray', trayShape: 'outline', trayDesign: 'raised', scallops: true },
+  '../examples/12-vine-roller.svg': { type: 'roller', rollerAround: 'width', rollerRepeat: 1, rollerGap: 0 },
 };
 const FIRST = '../examples/06-flower.svg';
 const STORE = 'clay-cutter-maker';
@@ -90,7 +92,7 @@ const modelKey = o => keyOf({ ...o, ...Object.fromEntries(PRINTER.map(id => [id,
 let long = 0;
 const spacing = () => long / all[type].scallopCount;
 function change(id, value) {
-  if (id === 'scallopCount') value = Math.round(value);
+  if (id === 'scallopCount' || id === 'rollerRepeat') value = Math.round(value);
   if (id === 'scallopSpacing') {
     const { min, max } = OPTIONS.scallopCount;
     if (!(value > 0 && long > 0)) return;
@@ -136,6 +138,7 @@ function render() {
     const id = f.dataset.field;
     if (TRACING.includes(id)) continue; // shown together, below
     f.hidden = id === 'scallopSpacing' ? !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
+    for (const e of f.querySelectorAll('input, select')) e.disabled = f.hidden; // or the browser refuses to submit the form over a number nobody can see
   }
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   const name = PRINTERS[s.printer].name, print = { name, ...{ h2d: { disk: 'USB drive', where: ' (FAT32 or exFAT)' }, p1s: { disk: 'microSD card', where: ' (FAT32), not inside a folder' } }[s.printer] };
@@ -182,8 +185,9 @@ function drawFlat() {
   const s = all[type], size = sizeNow();
   if (!size.some(v => v > 0) || size.some(v => !(v >= 0))) return;
   const many = usable().length > 1;
+  const roller = type === 'roller' ? rollerSize(s, size) : null, across = roller && !roller.error && 2 * roller.radius;
   const step = preview.draw({ full: drawing.full[type].bounds, bounds: drawing.sizes[type].bounds, size, on: drawing.on, empty: drawing.empty, mirror: s.mirror, wall: type === 'cutter' ? Math.max(+s.wall || 0, 0) : null });
-  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
+  if (step) $('caption').textContent = `${many ? 'Click a line to leave it out or bring it back. ' : ''}Grid squares are ${step} mm.${type === 'cutter' ? ' Drawn lines show at the line thickness you set.' : ''}${across > 0 ? ` Goes around a roller ${row([across], 'mm')} (${row([across], 'in')}) across.` : ''}${s.mirror ? ' Shown mirrored, like the model.' : ''}`;
 }
 function showState() {
   let key = null;
@@ -197,7 +201,7 @@ function showState() {
   $('empty').textContent = busy ? 'Making the model…' : 'Your 3D model will show here.';
   $('save').disabled = $('save-bambu').disabled = !current;
   if (model) $('notes').replaceChildren(...[...model.notes, ...(current && thin ? [thin] : [])].map(n => Object.assign(document.createElement('li'), { textContent: n })));
-  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out' }[model.type] ?? 'includes the border'}${all[type].scallops && type !== 'tray' ? ' and scallops' : ''}.` : 'Settings have changed. Update the model to download it.';
+  if (model) $('state').textContent = current ? `Drawing ${row(model.size, 'mm')} (${row(model.size, 'in')}). The overall size ${{ stamp: 'includes the plate', tray: 'is for the parts as they are laid out', roller: 'is for the roller standing on its end, with the pattern' }[model.type] ?? 'includes the border'}${all[type].scallops && type !== 'tray' ? ' and scallops' : ''}.` : 'Settings have changed. Update the model to download it.';
 }
 function problem(text) { $('problem').hidden = !text; $('problem').textContent = text; if (text) $('problem').scrollIntoView({ block: 'nearest' }); }
 
@@ -337,7 +341,7 @@ $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawi
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
 function download(bytes, mime, ending) {
-  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
+  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', roller: 'roller', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
   const a = Object.assign(document.createElement('a'), {
     href: URL.createObjectURL(new Blob([bytes], { type: mime })),
     download: `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`,
