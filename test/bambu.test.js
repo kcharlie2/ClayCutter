@@ -84,3 +84,15 @@ test('Bambu Studio file: a rib is whole and lies on the bed', async () => {
     assert.equal(Math.min(...z), 0); assert.equal(Math.max(...z), P.thick);
   }
 });
+test('Bambu Studio file: a stamp+cutter in two pieces is two whole objects', async () => {
+  const two = makeModel('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="none" stroke="#000"/><circle cx="5" cy="5" r="1"/></svg>', { type: 'cutterstamp', twoPieces: true });
+  const files = unzip(await toBambu(two, { printer: 'h2d', nozzle: '0.4', filament: 'bambu', name: 'a' })); let count = 0;
+  for (const n of [1, 2]) {
+    const faces = [...files[`3D/Objects/object_${n}.model`].matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(m => m.slice(1).map(Number));
+    assert.ok(faces.length && whole(faces)); count += faces.length;
+    assert.match(files['3D/_rels/3dmodel.model.rels'], new RegExp(`object_${n}.model`));
+  }
+  assert.equal(count, two.positions.length / 9);
+  assert.equal(files['3D/3dmodel.model'].match(/<item /g).length, 2);
+  assert.deepEqual([...files['Metadata/model_settings.config'].matchAll(/<object id="(\d)"><metadata key="name" value="(.+?)"/g)].map(m => m.slice(1)), [['2', 'a stamp'], ['4', 'a cutter']]);
+});

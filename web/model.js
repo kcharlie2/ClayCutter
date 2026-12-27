@@ -42,7 +42,7 @@ export function createModelView(box) {
 
   return {
     frame,
-    /** @param faces for a tray, which part each triangle belongs to; the parts get the colors of the key in style.css */
+    /** @param faces for a tray or two pieces, which part each triangle belongs to; the parts get the colors of the key in style.css */
     show(positions, size, reframe, faces) {
       mesh.geometry.dispose();
       const shape = new THREE.BufferGeometry();

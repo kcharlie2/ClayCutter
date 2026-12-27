@@ -1,7 +1,7 @@
 {
   "name": "clay-cutters",
   "version": "0.1.0",
-  "description": "Turn SVG drawings and text into 3D-printable clay cutters and stamps",
+  "description": "Turn SVG drawings and text into 3D-printable clay cutters, stamps and stamp+cutters",
   "type": "module",
   "private": true,
   "bin": {

@@ -30,8 +30,8 @@ const jobs = {
   },
   make({ options }) {
     if (!drawing.art) throw Error('Nothing in the drawing is switched on. Click a line in the preview to use it.');
-    const { positions, parts, notes, size, overall } = build(drawing.art, { ...normalize(options), unit: drawing.unit });
-    return [{ positions, faces: parts, size, overall, notes: [...drawing.warnings, ...notes] }, [positions.buffer]];
+    const { positions, parts, names, notes, size, overall } = build(drawing.art, { ...normalize(options), unit: drawing.unit });
+    return [{ positions, parts, names, size, overall, notes: [...drawing.warnings, ...notes] }, [positions.buffer]];
   },
 };
 

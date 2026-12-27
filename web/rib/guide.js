@@ -50,7 +50,7 @@ function together({ shape, line, pot }) {
 }
 
 const PICTURES = {
-  '': ['Rib', 'Side view, against the pot', 'A flat tool that shapes a pot on the wheel. One edge is cut to your line, and the turning clay takes its shape.', together],
+  '': ['Rib tool', 'Side view, against the pot', 'A flat tool that shapes a pot on the wheel. One edge is cut to your line, and the turning clay takes its shape.', together],
   thick: ['Thickness', 'Cut across the rib', 'How thick the body is. Thicker is stiffer and easier to hold.', c => across(c, ({ T, x, y, long }) => tall(x(long) + 16, y(0), y(T), x(long), 'Thickness', mm(T)))],
   sides: ['Taper', 'Cut across the rib', 'Thins the rib toward the edge that touches the clay. One side prints flat on the bed, with no supports.', c => across(c, ({ E, w, lo, x, y, T }) => (w ? poly([[x(0), y(lo)], [x(0), y(lo + E)], [x(w), y(T)], [x(w), y(0)]], 'hot') + text(x(w) + 8, y(T) - 10, 'Tapered part') : text(x(0), y(T) - 10, 'No taper: full thickness to the edge')))],
   edge: ['Thickness at the edge', 'Cut across the rib', 'How thick the rib is where it meets the clay. Thinner cuts a crisper line, thicker compresses more and lasts longer.', c => across(c, ({ E, lo, x, y, T }) => path(`M${f(x(0))} ${f(y(lo))}V${f(y(lo + E))}`, 'trace') + arrow(x(0) - 8, y(lo + E) - 20, x(0) - 8, y(lo + E), end) + arrow(x(0) - 8, y(lo) + 20, x(0) - 8, y(lo), end) + text(x(0) - 12, y(0) + 40, 'At the edge') + text(x(0) + 86, y(0) + 40, mm(E), 'value'))],

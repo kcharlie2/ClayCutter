@@ -1,10 +1,10 @@
 # Clay cutters
 
-Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, cutter stamp, textured roller, or pair of plates for shaping a tray (STL, in mm).
+Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutter, stamp, stamp+cutter, textured roller, or pair of plates for shaping a tray (STL, in mm).
 
 - **cutter**: every line becomes a thin cutting wall, with a thicker border at the bottom and bars across for stiffness.
 - **stamp**: the whole drawing is raised on a plate.
-- **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it.
+- **cutterstamp**: a stamp whose outermost boundary is a taller cutter. That boundary can be stamped instead, with the cutter just outside it. It can also be made as two pieces, a stamp and a cutter.
 - **tray**: two flat plates for a tray with an angled edge. Part 1 is the flat bottom, and part 2 fits around it with a small gap and reaches out by an offset. Cut the clay around both, put it on foam, lift part 2 off and push part 1 down: the foam turns the edge up. Part 1 can carry a design that comes out raised or sunken.
 - **roller**: a stamp wrapped around a cylinder, to roll a texture onto clay. The pattern sticks out or sinks in. One side of the drawing, plus any blank space, is the distance around the roller, measured at its plain surface. A drawing whose two edges match up goes around without a seam.
 
@@ -17,7 +17,7 @@ The outer edge of any of them but the roller can be scalloped.
 
 A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download it as an STL or as a file for Bambu Studio. Drawings stay in the browser; nothing is sent anywhere.
 
-**Rib**, under Make a, has a drawing board of its own. Draw the working edge with straight and curved pieces, point by point or freehand, or upload it as an SVG or a picture of a line or a pot. The rib and the pot it makes show in 3D as you go. It downloads as an STL, as a file for Bambu Studio, or as an outline in SVG at real size for cutting it from wood or sheet.
+**Rib tool**, under Make a, has a drawing board of its own. Draw the working edge with straight and curved pieces, point by point or freehand, or upload it as an SVG or a picture of a line or a pot. The rib and the pot it makes show in 3D as you go. It downloads as an STL, as a file for Bambu Studio, or as an outline in SVG at real size for cutting it from wood or sheet.
 
 - Sizes are for wet clay. The page works out the size after firing from the shrinkage you set, and does not change the rib.
 - A taper on one side prints flat on the bed. One on both sides needs supports.
@@ -60,28 +60,29 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Change the thick border | `--border-width`, `--border-height` |
 | Blend the wall into the border | `--fillet 3` |
 | Make lines thicker toward the base | `--wall-taper 3` (cutter), `--stamp-taper 10` (stamp, roller): how far the sides lean, in degrees |
-| Round the top edge of raised lines | `--top-round 0.5` (stamp, cutter stamp, roller) |
+| Round the top edge of raised lines | `--top-round 0.5` (stamp, stamp+cutter, roller) |
 | Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. Keep `--stamp-taper` at 45 or so to print it without supports. `--roller-around height` wraps the drawing the other way |
 | Tile the pattern on a roller | `--roller-repeat 6 --roller-rows 4` for columns around it and rows along it. `--roller-shift 50` moves every other column by half a row; an odd number of columns then becomes the next even one, so the pattern meets up |
 | Set how thick and long a roller is | `--x 100` for the size of one pattern. `--roller-gap 10` adds space between columns, `--roller-row-gap 10` between rows, `--roller-ends 5` a margin at the top and bottom, and `--roller-hole 25` is the hole for a rod, in percent of the roller's diameter |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
-| Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
+| Make a stamp and a cutter instead of one piece | `--type cutterstamp --two-pieces`. They lie side by side, and are two objects in a file for Bambu Studio. The cutter then has the border and bars of a cutter, and the stamp the plate of a stamp |
+| Stamp the outer border as well | `--outer-border stamp` puts the cutter of a stamp+cutter just outside it, at `--gap 1` |
 | Shape a tray | `--type tray --tray-rim 15` sets the offset for the angled edge, and `--tray-gap 0.3` the gap between the parts. `--tray-shape round\|rect --tray-margin 10` goes around the drawing instead of using its outermost line |
 | Put a design in a tray | `--tray-design raised\|sunken`, `--tray-depth 2` |
-| Scallop the outer edge | `--scallops --scallop-count 16 --scallop-puff 60`. This is the outermost line of a cutter, the plate of a stamp, the outer cutter of a cutter stamp, or part 2 of a tray |
+| Scallop the outer edge | `--scallops --scallop-count 16 --scallop-puff 60`. This is the outermost line of a cutter, the plate of a stamp, the outer cutter of a stamp+cutter, or part 2 of a tray |
 | Choose which parts of a tray to make | `--tray-parts beside\|nested\|one\|two` |
 | Choose stiffening bars | `--handles none\|bar\|cross\|grid`, `--bar-width`. They are as tall as the border |
 
 ### Defaults
 
-| | Cutter | Stamp | Cutter stamp |
+| | Cutter | Stamp | Stamp+cutter |
 | --- | --- | --- | --- |
 | Longest side | 60 mm | 40 mm | 60 mm |
 | Mirrored | no | yes | yes |
 | Cutter height | 15 mm above the border | | 8 mm above the plate |
 | Line thickness and cutting edge | 0.8 mm | | 0.8 mm |
-| Border | 4 mm wide, 3 mm tall | | 4 mm wide |
+| Border | 4 mm wide, 3 mm tall | | 4 mm wide, and 3 mm tall in two pieces |
 | Fillet | 3 mm | | 3 mm |
 | Stamp height, plate | | 4 mm, 3 mm | 4 mm, 3 mm |
 | Taper | off | off | off |
@@ -116,7 +117,7 @@ The .3mf file opens in Bambu Studio with the printer, the nozzle, PLA, gyroid in
 - **The outermost line** of the drawing is the flat bottom of a tray, and what is inside it is the design. In a solid shape, the parts left open are the design.
 - The size given is the cut line for a cutter and the inked drawing for the others. The border makes the print slightly larger.
 
-Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
+Pressing flips a shape. Stamps, stamp+cutters, trays and rollers are mirrored by default so the clay matches the drawing. Cutters are not, so a one-way shape comes out flipped if the cutter is printed border down and pressed with the blade facing the clay; add `--mirror` to match the drawing.
 
 ## Code
 
