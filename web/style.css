@@ -1,4 +1,5 @@
 @import '@fontsource-variable/familjen-grotesk';
+@import './rib/style.css';
 
 :root {
   color-scheme: light dark;
@@ -20,7 +21,7 @@ header { grid-area: head; padding: 18px 20px 10px; }
 h1 { margin: 0; font-size: 30px; line-height: 1.05; font-weight: 700; }
 p { margin: 0; }
 
-#drawing { grid-area: drawing; display: flex; flex-direction: column; overflow: hidden; }
+.board { grid-area: drawing; display: flex; flex-direction: column; overflow: hidden; }
 #flat, #surface { flex: 1; min-height: 0; width: 100%; } #unrolled { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 :is(#flat, #surface) text { fill: var(--ink); font-size: 16px; font-weight: 700; }
 :is(#flat, #surface) .grid { fill: none; stroke: var(--grid); }
@@ -54,18 +55,18 @@ p { margin: 0; }
 #guide-art text { font-size: 14px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 #guide-art .name { fill: var(--ink); font-weight: 700; } #guide-art .value, #guide-art .sub { fill: var(--soft); } #guide-art .pick ~ text { stroke: none; }
 
-#model { grid-area: model; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--stage); color: #fff; }
-#stage { flex: 1; min-height: 0; position: relative; transition: opacity .2s; }
-#stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+.view { grid-area: model; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--stage); color: #fff; }
+.stage { flex: 1; min-height: 45%; position: relative; transition: opacity .2s; }
+.stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
 #model.stale #stage { opacity: .45; }
-#empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; pointer-events: none; }
-#result { padding: 12px 18px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; pointer-events: none; }
+.result { min-height: 0; overflow-y: auto; padding: 12px 18px 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
 #key { position: absolute; left: 18px; top: 16px; margin: 0; padding: 0; list-style: none; font-size: 15px; pointer-events: none; }
 #key li::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 4px; vertical-align: -2px; background: var(--dot); }
 #key [data-part='1'] { --dot: var(--part-1); } #key [data-part='2'] { --dot: var(--part-2); } #key [data-part='3'] { --dot: var(--part-3); }
-#dims { font-size: 18px; font-weight: 700; } #dims span { display: block; font-size: 16px; font-weight: 500; } #state, #notes { font-size: 14px; }
-#notes { margin: 6px 0 0; padding-left: 18px; max-width: 60ch; } #notes:empty { display: none; }
-#view { background: none; color: #fff; border-color: #ffffff90; }
+.dims { font-size: 18px; font-weight: 700; } .dims span { display: block; font-size: 16px; font-weight: 500; } .state, .notes { font-size: 14px; }
+.notes { margin: 6px 0 0; padding-left: 18px; max-width: 60ch; } .notes:empty { display: none; }
+#view, #rib-view { background: none; color: #fff; border-color: #ffffff90; }
 #save, #save-bambu { background: #fff; color: #12162b; border: 0; font-weight: 700; }
 #save:disabled, #save-bambu:disabled { opacity: .55; }
 #usb { flex-basis: 100%; font-size: 14px; } #usb summary { cursor: pointer; } #usb ol { margin: 6px 0; padding-left: 20px; }
@@ -74,7 +75,7 @@ form { grid-area: form; display: flex; flex-direction: column; }
 #fields { flex: 1; overflow-y: auto; padding: 8px 20px 24px; }
 #bar { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--bg); }
 #make { width: 100%; font-size: 18px; min-height: 50px; }
-fieldset { border: 0; margin: 0 0 26px; padding: 0; }
+fieldset { border: 0; margin: 0 0 26px; padding: 0; } .side { margin: 0; }
 legend { font-weight: 700; font-size: 19px; padding: 0; margin: 0 0 8px; }
 .files { display: flex; flex-wrap: wrap; gap: 8px; }
 button, .btn { font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
@@ -83,11 +84,12 @@ button:disabled { cursor: default; }
 .btn.main:disabled { opacity: .6; }
 .btn input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
 :focus-visible, .btn:has(:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: 2px; }
-#model :focus-visible { outline-color: #fff; }
+.view :focus-visible { outline-color: #fff; }
 
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px 6px; text-align: center; line-height: 1.15; cursor: pointer; }
 .seg label + label { border-left: 1px solid var(--line); }
+#types { grid: auto-flow / repeat(3, minmax(0, 1fr)); } #types label:nth-child(3n + 1) { border-left: 0; } #types label:nth-child(n + 4) { border-top: 1px solid var(--line); }
 .seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .seg label:has(:checked) { background: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
 .seg label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: -4px; }
@@ -123,9 +125,9 @@ body.drag::after { content: 'Drop the SVG or image here'; position: fixed; inset
   html, body { height: auto; }
   body { display: block; }
   header { padding: 16px; }
-  #drawing { border-block: 1px solid var(--line); }
+  .board { border-block: 1px solid var(--line); }
   #flat, #surface { flex: none; height: 42svh; }
-  #model { height: 80svh; }
+  .view { height: 80svh; }
   #fields { overflow: visible; padding: 20px 16px 24px; }
   form { display: block; }
   #bar { position: sticky; bottom: 0; z-index: 2; padding: 10px 16px; }

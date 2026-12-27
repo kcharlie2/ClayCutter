@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync, crc32 } from 'node:zlib';
 import { makeModel, toBambu, OPTIONS } from '../src/index.js';
+import { DEFAULTS } from '../src/rib/options.js';
+import { SHAPES } from '../src/rib/shapes.js';
+import { sample } from '../src/rib/line.js';
+import { outline, ribMesh } from '../src/rib/rib.js';
 
 // Reads a zip back through its index.
 function unzip(bytes) {
@@ -17,6 +21,12 @@ function unzip(bytes) {
     at += 46 + name;
   }
   return files;
+}
+/** Every edge is used as often in one direction as in the other. */
+function whole(faces) {
+  const edges = new Map();
+  for (const f of faces) f.forEach((a, i) => { const b = f[(i + 1) % 3], k = a < b ? `${a},${b}` : `${b},${a}`; edges.set(k, (edges.get(k) ?? 0) + (a < b ? 1 : -1)); });
+  return [...edges.values()].every(n => n === 0);
 }
 const model = makeModel('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="none" stroke="#000"/></svg>', { x: 30 });
 
@@ -35,9 +45,7 @@ test('Bambu Studio file: the model is whole, on the bed and safely named', async
   const files = unzip(await toBambu(model, { printer: 'h2d', nozzle: '0.4', filament: 'bambu', name: 'Tom & "<b>"\u0001é' })), mesh = files['3D/Objects/object_1.model'];
   const points = [...mesh.matchAll(/<vertex x="(.+?)" y="(.+?)" z="(.+?)"\/>/g)].map(m => m.slice(1).map(Number)), faces = [...mesh.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(m => m.slice(1).map(Number));
   assert.equal(faces.length, model.positions.length / 9);
-  const edges = new Map();
-  for (const f of faces) f.forEach((a, i) => { const b = f[(i + 1) % 3], k = a < b ? `${a},${b}` : `${b},${a}`; edges.set(k, (edges.get(k) ?? 0) + (a < b ? 1 : -1)); });
-  assert.ok([...edges.values()].every(n => n === 0));
+  assert.ok(whole(faces));
   assert.equal(Math.min(...points.map(p => p[2])), 0);
   const [x, y] = files['3D/3dmodel.model'].match(/<item .*transform="1 0 0 0 1 0 0 0 1 (\S+) (\S+) 0"/).slice(1).map(Number);
   assert.ok(Math.abs(x - 175) < 0.1 && Math.abs(y - 160) < 0.1);
@@ -47,5 +55,14 @@ test('Bambu Studio file: the model is whole, on the bed and safely named', async
     await assert.rejects(make([over, 40, 20]), /too big/);
     const at = unzip(await make([over - 10, 40, 20]))['3D/3dmodel.model'].match(/<item .*0 1 (\S+ \S+) 0"/)[1];
     assert.equal(at.split(' ').map(v => Math.round(v)).join(' '), middle);
+  }
+});
+test('Bambu Studio file: a rib is whole and lies on the bed', async () => {
+  for (const { nodes } of Object.values(SHAPES)) for (const sides of ['none', 'one', 'both']) {
+    const P = { ...DEFAULTS, sides }, { v } = ribMesh(outline(sample(nodes), P), P);
+    const mesh = unzip(await toBambu({ positions: v, overall: [100, 170, P.thick] }, { printer: 'h2d', nozzle: '0.4', filament: 'bambu', name: 'rib' }))['3D/Objects/object_1.model'];
+    const z = [...mesh.matchAll(/ z="(.+?)"/g)].map(m => +m[1]), faces = [...mesh.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map(m => m.slice(1).map(Number));
+    assert.ok(whole(faces)); assert.ok(faces.every(([a, b, c]) => a !== b && b !== c && a !== c));
+    assert.equal(Math.min(...z), 0); assert.equal(Math.max(...z), P.thick);
   }
 });

@@ -2,7 +2,6 @@ import { OPTIONS, DEFAULT_SIZE, DEFAULT_MIRROR, DEFAULT_TYPE, TYPES, defaultFor 
 import { toStl } from '../src/stl.js';
 import { toBambu, PRINTERS } from '../src/bambu.js';
 import { GROUPS, NEEDS, PRINTER } from './controls.js';
-import { growth } from './guide.js';
 import { rollerSize, tiles } from '../src/roller.js';
 import { kindOf } from '../src/pieces.js';
 import { INCH, tenths, small, boxed, toMm } from './inches.js';
@@ -10,6 +9,9 @@ import { isPicture, readPicture } from './picture.js';
 import { createPopup } from './popup.js';
 import { createPreview } from './drawing.js';
 import { createModelView } from './model.js';
+import { growth, guide, hasPicture } from './guide.js';
+import { createRib } from './rib/app.js';
+import * as ribGuide from './rib/guide.js';
 
 const $ = id => document.getElementById(id);
 const EXAMPLES = import.meta.glob('../examples/*.svg', { query: '?raw', import: 'default' });
@@ -31,12 +33,15 @@ const check = (id, label) => `<div class="check" data-field="${id}"><label for="
 
 $('sizes').innerHTML = slider('x', 'Width (X)', 'mm', [1, 200, 0.5]) + slider('y', 'Height (Y)', 'mm', [1, 200, 0.5]) + check('lock', 'Keep proportions')
   + slider('scale', 'Scale', '×', [0.05, 5, 0.05], '<span id="natural"></span>');
-$('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend>${Object.entries(fields).map(([id, kind]) => {
+const groups = list => list.map(([title, fields]) => `<fieldset><legend>${title}</legend>${Object.entries(fields).map(([id, kind]) => {
   const { label, min, unit = 'mm' } = OPTIONS[id];
   if (!kind) return check(id, label);
   if (Array.isArray(kind)) return slider(id, label, unit, [min, ...kind]) + (id === 'rollerHole' ? '<p class="hint" id="hole" role="status"></p>' : '') + (id === 'scallopCount' ? slider('scallopSpacing', 'Spacing', 'mm', [2, 60, 0.5]) : '');
   return `<div class="field" data-field="${id}"><label for="${id}">${label}</label><select id="${id}">${Object.entries(kind).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>${id === 'nozzle' ? '<p class="hint" id="thin" role="status"></p>' : ''}</div>`;
 }).join('')}</fieldset>`).join('');
+const forPrinter = ([, fields]) => PRINTER.some(id => id in fields); // these stay for a rib too
+$('groups').innerHTML = groups(GROUPS.filter(g => !forPrinter(g)));
+$('printing').innerHTML = groups(GROUPS.filter(forPrinter));
 for (const path of Object.keys(EXAMPLES)) $('example').add(new Option(nameOf(path).replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase()), path));
 
 function nameOf(path) { return path.replace(/^.*[\\/]/, '').replace(/\.(svg|png|jpe?g|webp|gif|bmp|avif|heic|heif|tiff?)$/i, ''); }
@@ -48,6 +53,7 @@ const fresh = type => ({
   ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])),
 });
 let type = DEFAULT_TYPE, all = Object.fromEntries(TYPES.map(t => [t, fresh(t)]));
+let ribOn = false; // making a rib, which has its own drawing board and settings in web/rib/; `type` keeps the last of the others
 let drawing = null; // { name, at, full, sizes, pieces, on, empty }: the whole drawing's sizes, those of the parts in use, and which are
 let model = null; // { positions, size, name, type, key }
 let busy = false;
@@ -56,6 +62,7 @@ function restore() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
     if (TYPES.includes(d.type)) type = d.type;
+    ribOn = d.rib === true;
     for (const t of TYPES) for (const k in all[t]) if (typeof d.all[t]?.[k] === typeof all[t][k]) all[t][k] = d.all[t][k];
     if (!(d.v >= 1)) { // from when tapers were the extra thickness in mm, and rollers started without one
       for (const s of Object.values(all)) for (const [id, high] of [['wallTaper', s.bladeHeight], ['stampTaper', s.relief]]) s[id] = Math.min(OPTIONS[id].max, Math.round(Math.atan(s[id] / 2 / high) * 1800 / Math.PI) / 10) || 0;
@@ -71,7 +78,7 @@ function restore() {
     if (space > 0) Object.assign(all.cutterstamp, { outerBorder: 'stamp', gap: all.cutterstamp.gap + space });
   } catch { /* first visit, or storage is off */ }
 }
-function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 3, type, all })); } catch { /* storage is optional */ } }
+function remember() { try { localStorage.setItem(STORE, JSON.stringify({ v: 3, type, rib: ribOn, all })); } catch { /* storage is optional */ } }
 
 // Sizes follow the drawing: keep the longest side, or start from the default one.
 function fitSize(t) {
@@ -109,7 +116,7 @@ function change(id, value) {
     id = 'scallopCount'; value = Math.min(Math.max(Math.round(long / value), min), max);
   }
   const s = all[type], n = drawing?.sizes[type].natural;
-  if (id === 'type') type = value;
+  if (id === 'type') { ribOn = value === 'rib'; if (!ribOn) type = value; }
   else {
     if (id === 'sizing' && drawing && value !== s.sizing) { // carry the size over
       if (value === 'scale') s.scale = s[s.axis] / n[s.axis === 'x' ? 0 : 1] || 1;
@@ -127,13 +134,17 @@ function change(id, value) {
 }
 
 // ---------- page ----------
-const popup = createPopup($('form'), () => ({ type, settings: { ...all[type], scallopSpacing: spacing(), ...drawing?.tracing } }));
+const RIB = 'rib-'; // what the ids of its inputs start with
+const popup = createPopup($('form'), {
+  has: id => (id.startsWith(RIB) ? ribGuide.hasPicture(id.slice(RIB.length)) : hasPicture(id)),
+  draw: (id, of) => (of === 'rib' || id.startsWith(RIB) ? ribGuide.guide(id.slice(RIB.length), rib.made()) : guide(id, of ?? type, { ...all[type], scallopSpacing: spacing(), ...drawing?.tracing })),
+});
 const roundFor = id => (id === 'x' || id === 'y' ? tenths : small);
 const row = (sizes, unit) => `${sizes.map(n => (unit === 'in' ? tenths(n) : +n.toFixed(1))).join(' × ')} ${unit}`;
 const tidy = v => (typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(2) : '') : v);
 function render() {
   const s = all[type];
-  for (const [name, value] of [['type', type], ['sizing', s.sizing]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
+  for (const [name, value] of [['type', ribOn ? 'rib' : type], ['sizing', s.sizing]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
   const shows = { ...s, scallopSpacing: spacing() };
   for (const id of ['x', 'y', 'scale', 'lock', 'mirror', 'scallopSpacing', ...Object.keys(OPTIONS)]) {
     const e = $(id);
@@ -144,7 +155,7 @@ function render() {
     const range = document.querySelector(`[data-id=${id}]`);
     if (range && range !== document.activeElement) range.value = shows[id];
   }
-  for (const f of document.querySelectorAll('[data-field]')) {
+  for (const f of document.querySelectorAll(':is(#art-fields, #printing) [data-field]')) {
     const id = f.dataset.field;
     if (TRACING.includes(id)) continue; // shown together, below
     f.hidden = id === 'scallopSpacing' ? !NEEDS[id](s) || !(long > 0) : id === 'kinds' ? !drawing : id === 'lines' ? !drawing || usable().length < 2 : OPTIONS[id] ? !OPTIONS[id].types.includes(type) || NEEDS[id]?.(s) === false : (id === 'scale') !== (s.sizing === 'scale');
@@ -154,6 +165,8 @@ function render() {
   const name = PRINTERS[s.printer].name, print = { name, ...{ h2d: { disk: 'USB drive', where: ' (FAT32 or exFAT)' }, p1s: { disk: 'microSD card', where: ' (FAT32), not inside a folder' } }[s.printer] };
   $('save-bambu').textContent = `Download for Bambu ${name}`;
   for (const e of document.querySelectorAll('[data-print]')) e.textContent = print[e.dataset.print];
+  showMode();
+  if (ribOn) { rib.printerChanged(); return popup.refresh(); }
   $('mirror-hint').textContent = s.mirror
     ? 'On: the model is flipped, so the pressed clay matches your drawing.'
     : type === 'tray' ? 'Off: the model matches your drawing, so the clay comes out flipped when the design faces down.' : 'Off: the model matches your drawing, so a one-way shape comes out flipped when pressed blade first.';
@@ -173,6 +186,17 @@ function render() {
   popup.refresh();
   showState();
   checkWalls();
+}
+/** Shows the parts of the page for a rib, or those for the other types. */
+function showMode() {
+  if ($('rib-fields').hidden !== ribOn) return;
+  const chosen = document.querySelector('[name=type]:checked'), was = chosen.getBoundingClientRect().top;
+  for (const id of ['drawing', 'art-fields', 'model', 'make', 'thin']) $(id).hidden = ribOn;
+  for (const id of ['rib-drawing', 'rib-fields', 'rib-model', 'rib-bar']) $(id).hidden = !ribOn;
+  $('art-fields').disabled = ribOn; $('rib-fields').disabled = !ribOn; // or the browser refuses to submit the form over a number nobody can see
+  $(ribOn ? 'rib-result' : 'result').append($('usb'));
+  rib.show(ribOn);
+  scrollBy(0, chosen.getBoundingClientRect().top - was); // on a phone the preview above is not equally tall
 }
 // Looks for walls that are too thin for the nozzle, a moment after the last change.
 let thin = '', checked = null, checking = 0;
@@ -331,7 +355,7 @@ async function make() {
 }
 
 // ---------- events ----------
-$('form').addEventListener('submit', e => { e.preventDefault(); make(); });
+$('form').addEventListener('submit', e => { e.preventDefault(); if (ribOn) rib.download(); else make(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const inch = t.dataset.inch, id = inch || t.dataset.id || (t.type === 'radio' ? t.name : t.id);
   if (TRACING.includes(id)) return changeTracing(id, t.type === 'checkbox' ? t.checked : +t.value);
@@ -341,7 +365,7 @@ $('form').addEventListener('input', ({ target: t }) => {
 // Up and down in an inch box: a whole inch at a time would be far too much.
 $('form').addEventListener('keydown', e => {
   const id = e.target.dataset.inch, turn = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-  if (!id || !turn) return;
+  if (!id || !turn || id.startsWith(RIB)) return;
   e.preventDefault();
   const step = roundFor(id) === tenths ? 0.1 : 0.01;
   e.target.value = +Math.max(+e.target.min, +e.target.value + turn * step).toFixed(3);
@@ -350,27 +374,28 @@ $('form').addEventListener('keydown', e => {
 $('form').addEventListener('focusout', () => setTimeout(render)); // tidy what was typed
 $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
 $('example').addEventListener('change', e => { const p = e.target.value; if (p) openExample(p); e.target.value = ''; });
-$('reset').addEventListener('click', () => { all[type] = fresh(type); for (const t of TYPES) for (const id of PRINTER) all[t][id] = all[type][id]; if (drawing) fitSize(type); remember(); render(); });
+$('reset').addEventListener('click', () => { if (ribOn) return rib.reset(); all[type] = fresh(type); for (const t of TYPES) for (const id of PRINTER) all[t][id] = all[type][id]; if (drawing) fitSize(type); remember(); render(); });
 $('use-all').addEventListener('click', () => use(drawing.on.map(() => true)));
 $('use-none').addEventListener('click', () => use(drawing.on.map((_, i) => drawing.pieces[i].idle)));
 $('flat').addEventListener('piece', e => { $('flat-status').textContent = `${kindOf(drawing.items[drawing.pieces[e.detail].item]) === 'line' ? 'Drawn line' : 'Filled shape'}, ${usable().indexOf(e.detail) + 1} of ${usable().length}, ${drawing.on[e.detail] ? 'in use' : 'left out'}`; });
 $('view').addEventListener('click', () => view?.frame());
-function download(bytes, mime, ending) {
-  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', roller: 'roller', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
-  const a = Object.assign(document.createElement('a'), {
-    href: URL.createObjectURL(new Blob([bytes], { type: mime })),
-    download: `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`,
-  });
+function give(bytes, mime, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes], { type: mime })), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+const bambuEnding = ({ printer, nozzle }) => `-${PRINTERS[printer].name}-${nozzle}-nozzle.3mf`;
+function download(bytes, mime, ending) {
+  const kind = { cutter: 'cutter', stamp: 'stamp', cutterstamp: 'cutter-stamp', roller: 'roller', tray: `tray${{ one: '-part-1', two: '-part-2' }[model.parts] ?? ''}` }[model.type];
+  give(bytes, mime, `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${kind}-${model.size.map(Math.round).join('x')}mm${ending}`);
+}
 $('save').addEventListener('click', () => download(toStl(model.positions), 'model/stl', '.stl'));
 $('save-bambu').addEventListener('click', async () => {
-  const { printer, nozzle, filament } = all[type], from = model;
+  const print = printing(), from = model;
   problem('');
   try {
-    const bytes = await toBambu(from, { printer, nozzle, filament, name: from.name });
-    if (from === model) download(bytes, 'model/3mf', `-${PRINTERS[printer].name}-${nozzle}-nozzle.3mf`);
+    const bytes = await toBambu(from, { ...print, name: from.name });
+    if (from === model) download(bytes, 'model/3mf', bambuEnding(print));
     $('usb').open = true;
   } catch (e) { problem(e.message + (from.type === 'tray' && !['one', 'two'].includes(from.parts) && /too big/.test(e.message) ? ' Choose one part at a time under Parts to make.' : '')); }
 });
@@ -379,8 +404,18 @@ const drag = on => { depth = on ? depth + 1 : Math.max(0, depth - 1); document.b
 addEventListener('dragenter', e => { e.preventDefault(); drag(true); });
 addEventListener('dragleave', () => drag(false));
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+addEventListener('drop', e => { e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) (ribOn ? rib.openFile : openFile)(f); });
 { const watch = new ResizeObserver(drawFlat); watch.observe($('flat')); watch.observe($('surface')); }
+
+const printing = () => Object.fromEntries(PRINTER.map(id => [id, all[type][id]]));
+const rib = createRib({
+  printing, give, changed: () => popup.refresh(),
+  async giveBambu(rib, name) {
+    const print = printing();
+    give(await toBambu(rib, { ...print, name }), 'model/3mf', name + bambuEnding(print));
+    $('usb').open = true;
+  },
+});
 
 restore(); render();
 openExample(FIRST);
