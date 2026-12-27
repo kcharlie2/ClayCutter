@@ -321,3 +321,16 @@ test('slopes are smooth where they meet on a stamp, a cutter stamp and a cutter'
     assert.ok(steps < 1, `${o.type}: ${steps.toFixed(2)} mm² of flat steps`);
   }
 });
+test('stamp+cutter in two pieces: a stamp and a cutter side by side', () => {
+  const art = svg(`<circle cx="50" cy="50" r="40" ${line}/><circle cx="50" cy="50" r="15" ${line}/>`), o = { type: 'cutterstamp', twoPieces: true, edge: 1, fillet: 0, handles: 'none' };
+  const m = makeModel(art, o), heights = [0, 0];
+  assert.equal(m.pieces, 2); assert.deepEqual(m.names, ['stamp', 'cutter']);
+  m.parts.forEach((n, i) => { for (const j of [2, 5, 8]) heights[n - 1] = Math.max(heights[n - 1], m.positions[9 * i + j]); });
+  assert.deepEqual(heights, [6, 11]);
+  // The plate reaches 3 past the drawing, and the cutter is an open ring with a 5 mm border.
+  near(slice(m, 1), Math.PI * 44 ** 2 + ring(40, 5), 3 * wide); near(slice(m, 9), ring(40, 1), wide); near(slice(m, 5), ring(40, 1) + ring(15, 2), 1.5 * wide);
+  // A stamp can then be taller than the cutter.
+  assert.equal(makeModel(art, { ...o, relief: 12 }).overall[2], 15);
+  const plain = makeModel(svg(`<circle cx="50" cy="50" r="40" ${line}/>`), o);
+  assert.equal(plain.pieces, 1); assert.equal(plain.names, undefined); assert.match(plain.notes.join(), /only the cutter was made/);
+});

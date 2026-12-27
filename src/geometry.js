@@ -163,6 +163,9 @@ function plateAround(art, shape, m) {
   return [Array.from({ length: 180 }, (_, i) => ({ X: Math.round(x + (r + m) * Math.cos(i * Math.PI / 90)), Y: Math.round(y + (r + m) * Math.sin(i * Math.PI / 90)) }))];
 }
 
+// The plate of a stamp.
+const stampPlate = (o, art) => (o.plate === 'follow' ? join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6) : plateAround(art, o.plate, o.plateMargin * U));
+
 function handleBars(sil, o) {
   const b = box(sil), W = o.barWidth * U, rects = [];
   let a = 0, cx = 0, cy = 0;
@@ -178,6 +181,31 @@ function handleBars(sil, o) {
     for (let i = -Math.floor((cy - b.y0) / s); cy + i * s < b.y1; i++) horz(cy + i * s);
   }
   return both(union(rects, []), sil);
+}
+
+// The foot of a cutter: its border, `rim`, with the bars across it.
+function cutterFoot(o, rim) {
+  const foot = upright(o.borderHeight, rim);
+  if (o.handles === 'none') return { solids: [foot], base: rim };
+  const base = join(union(rim, handleBars(union(outers(rim), []), o)), o.barWidth);
+  return { solids: [upright(o.borderHeight, base), foot], base };
+}
+const looseNote = base => { const n = pieces(base).length; return n > 1 ? [`This prints as ${n} separate pieces. Choose a handle to join them.`] : []; };
+
+// Where to move two flat outlines so that they lie side by side, along whichever direction
+// keeps the pair most compact. Gives a mover for each.
+function sideBySide(first, second) {
+  const a = box(first), b = box(second), gap = 8 * U, across = Math.max(a.w + b.w, a.h) < Math.max(a.h + b.h, a.w) - U;
+  const far = across ? [a.w, b.w] : [a.h, b.h], total = far[0] + gap + far[1], lo = across ? [a.x0, b.x0] : [a.y0, b.y0];
+  return [-total / 2 - lo[0], -total / 2 + far[0] + gap - lo[1]].map(v => {
+    const by = Math.round(v);
+    return paths => paths.map(p => p.map(q => ({ X: q.X + (across ? by : 0), Y: q.Y + (across ? 0 : by) })));
+  });
+}
+// The same part elsewhere. An outline that stays the same object stays one here too, as `slice` looks for that.
+function moved(s, move) {
+  const made = new Map();
+  return { ...s, at(z) { const p = s.at(z); if (!made.has(p)) made.set(p, move(p)); return made.get(p); } };
 }
 
 // A solid part: its outline at each height, up to `top`. Between the heights in
@@ -299,13 +327,8 @@ function trayParts(o, art) {
   const partOf = flat => { const near = offset(flat, o.trayGap / 2); return (x, y, z) => (z > o.plateHeight + 0.01 ? 3 : within(near, x * U, y * U) ? 1 : 2); };
   if (o.trayParts === 'one' || o.trayParts === 'two') return { solids: o.trayParts === 'one' ? one : two, raised: o.trayParts === 'one' ? raised : null, long, notes, partOf: partOf(o.trayParts === 'one' ? base : []) };
   if (o.trayParts === 'beside') {
-    // Side by side, along whichever direction keeps the pair most compact.
-    const a = box(base), b = box(edge), apart = 8 * U, across = Math.max(a.w + b.w, b.h) < Math.max(a.h + b.h, b.w) - U;
-    const far = across ? [b.w, a.w] : [b.h, a.h], total = far[0] + apart + far[1], lo = across ? [b.x0, a.x0] : [b.y0, a.y0];
-    const shift = (paths, by) => paths.map(p => p.map(q => ({ X: q.X + (across ? by : 0), Y: q.Y + (across ? 0 : by) })));
-    const move = (s, by) => upright(s.top, shift(s.at(), by));
-    const by = [Math.round(-total / 2 - lo[0]), Math.round(-total / 2 + far[0] + apart - lo[1])];
-    return { solids: [...two.map(s => move(s, by[0])), ...one.map(s => move(s, by[1]))], raised, long, notes, partOf: partOf(shift(base, by[1])) };
+    const [put2, put1] = sideBySide(edge, base);
+    return { solids: [...two.map(s => moved(s, put2)), ...one.map(s => moved(s, put1))], raised, long, notes, partOf: partOf(put1(base)) };
   }
   return { solids: [...one, ...two], raised, long, notes, partOf: partOf(base) };
 }
@@ -403,7 +426,7 @@ function plan(src, o) {
 
   // The solid is everything these parts cover. Each starts at z = 0.
   // `edge` and `raised` are the parts with the finest detail, checked against the nozzle.
-  const solids = []; let base, top, edge, raised, roller, partOf, long = 0, drawn = 0;
+  const solids = []; let base, top, edge, raised, roller, partOf, names, long = 0, drawn = 0;
   if (cutter) {
     let lines = src.lines.map(l => ({ closed: l.closed, p: move(l.p) }));
     let thin = [];
@@ -426,19 +449,12 @@ function plan(src, o) {
       shape = t => offset(mid, t / 2, J.jtRound, E.etClosedLine);
     }
     const rim = shape(Math.max(o.borderWidth, o.wall));
-    const sil = union(outers(rim), []);
-    base = rim;
-    if (o.handles !== 'none') {
-      const bars = handleBars(sil, o), joined = join(union(rim, bars), o.barWidth);
-      solids.push(upright(o.borderHeight, joined));
-      base = joined;
-    }
-    solids.push(upright(o.borderHeight, rim));
+    const foot = cutterFoot(o, rim);
+    solids.push(...foot.solids); base = foot.base;
     top = o.borderHeight + o.bladeHeight;
     solids.push(edge = wallPart(o, o.borderHeight, top, shape));
     if (drawn) notes.push(`These lines are closed shapes, so their thickness comes from the drawing (about ${drawn.toFixed(1)} mm at this size). Line thickness does not change them.`);
-    const n = pieces(base).length;
-    if (n > 1) notes.push(`This prints as ${n} separate pieces. Choose a handle to join them.`);
+    notes.push(...looseNote(base));
   } else if (o.type === 'tray') {
     const parts = trayParts(o, place(src.art));
     solids.push(...parts.solids); raised = parts.raised; long = parts.long; partOf = parts.partOf; notes.push(...parts.notes);
@@ -448,7 +464,7 @@ function plan(src, o) {
   } else {
     let art = place(src.art);
     if (o.type === 'stamp') {
-      base = o.plate === 'follow' ? join(union(outers(offset(art, Math.max(o.plateMargin, 0.2))), []), 6) : plateAround(art, o.plate, o.plateMargin * U);
+      base = stampPlate(o, art);
       ({ edge: base, long } = scalloped(o, base));
       top = o.plateHeight + o.relief;
       solids.push(upright(o.plateHeight, base), stampPart(o, o.plateHeight, o.relief, art));
@@ -468,19 +484,30 @@ function plan(src, o) {
       const whole = art;
       if (!outside) art = offset(offset(both(art, keep), -0.12), 0.12);
       const ring = t => offset(line, t / 2, J.jtRound, E.etClosedLine);
-      base = join(union(outers(offset(line, Math.max(o.borderWidth, o.wall) / 2)), []), 6);
-      top = o.plateHeight + o.bladeHeight;
-      const relief = Math.min(o.relief, o.bladeHeight - 0.5);
-      solids.push(upright(o.plateHeight, base));
-      if (areaOf(art) > 0.2 * U * U) {
-        solids.push(stampPart(o, o.plateHeight, relief, art));
+      const some = areaOf(art) > 0.2 * U * U, relief = o.twoPieces ? o.relief : Math.min(o.relief, o.bladeHeight - 0.5), z0 = o.twoPieces ? o.borderHeight : o.plateHeight;
+      const stamp = [], cutter = [edge = wallPart(o, z0, z0 + o.bladeHeight, ring)];
+      if (some) {
+        stamp.push(stampPart(o, o.plateHeight, relief, art));
         raised = upright(o.plateHeight + relief, art); notes.push(...roundNote(o, relief, art));
-      } else if (areaOf(whole) > 0) notes.push('Only an outline was found, so there is nothing inside it to stamp.');
-      solids.push(edge = wallPart(o, o.plateHeight, top, ring));
+      } else if (areaOf(whole) > 0) notes.push(`Only an outline was found, so there is nothing inside it to stamp${o.twoPieces ? ', and only the cutter was made' : ''}.`);
+      if (o.twoPieces) {
+        const foot = cutterFoot(o, ring(Math.max(o.borderWidth, o.wall)));
+        cutter.push(...foot.solids); notes.push(...looseNote(foot.base));
+        if (some) {
+          // The plate goes around the whole drawing, so it is the same as that of a stamp made from it.
+          const plate = stampPlate(o, whole), [put1, put2] = sideBySide(plate, foot.base), near = offset(put1(plate), 1);
+          stamp.push(upright(o.plateHeight, plate));
+          solids.push(...stamp.map(s => moved(s, put1)), ...cutter.map(s => moved(s, put2)));
+          partOf = (x, y) => (within(near, x * U, y * U) ? 1 : 2); names = ['stamp', 'cutter'];
+        } else solids.push(...cutter);
+      } else {
+        base = join(union(outers(offset(line, Math.max(o.borderWidth, o.wall) / 2)), []), 6);
+        solids.push(upright(o.plateHeight, base), ...stamp, ...cutter);
+      }
     }
   }
   const thin = () => tooThin(edge?.at(edge.top) ?? [], raised?.at(raised.top) ?? [], +o.nozzle, roller ? 'pattern' : 'stamp');
-  return { solids, roller, drawn, notes, size, nat, thin, long, partOf };
+  return { solids, roller, drawn, notes, size, nat, thin, long, partOf, names };
 }
 
 /** Says what is too thin for the nozzle, or '' when nothing is. Much quicker than building. */
@@ -492,9 +519,12 @@ export function check(src, o) {
   return { thin: thin(), long };
 }
 
-/** Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit). */
+/**
+ * Builds the solid. `o` is a normalized options object plus `unit` (mm per SVG unit).
+ * `parts` says which part each triangle belongs to, counted from 1, and `names` is set when those parts are separate objects.
+ */
 export function build(src, o) {
-  const { solids, roller, drawn, notes, size, nat, partOf } = plan(src, o);
+  const { solids, roller, drawn, notes, size, nat, partOf, names } = plan(src, o);
 
   for (const r of [0.02, 0.035, 0.05, 0.08]) {
     const sections = slice(solids, r);
@@ -504,7 +534,7 @@ export function build(src, o) {
     if (mesh && mesh.open === 0) {
       const foot = sections[0].pieces.flatMap(p => p.paths), b = box(foot);
       const across = roller && 2 * (roller.hole / 2 + sections.at(-1).z), overall = roller ? [across, across, roller.length] : [b.w / U, b.h / U, sections.at(-1).z];
-      return { ...mesh, parts: partOf && partsOf(mesh.positions, partOf), drawn, notes, size, natural: nat, overall, pieces: pieces(foot).length };
+      return { ...mesh, parts: partOf && partsOf(mesh.positions, partOf), names, drawn, notes, size, natural: nat, overall, pieces: pieces(foot).length };
     }
   }
   throw Error('This shape could not be made into a closed solid. Try a slightly different size or wall thickness.');
