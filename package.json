@@ -21,6 +21,7 @@
     "@xmldom/xmldom": "^0.9.8",
     "cdt2d": "^1.0.0",
     "clipper-lib": "^6.4.2",
+    "delaunator": "^5.1.0",
     "svgpath": "^2.6.0"
   },
   "devDependencies": {

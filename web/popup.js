@@ -1,12 +1,14 @@
 // Shows the picture for an input in a popup beside it: on hover with a mouse, on
 // focus from the keyboard, and on tap or drag on a touch screen.
-import { guide, hasPicture } from './guide.js';
 
 const $ = id => document.getElementById(id);
 const GAP = 12, EDGE = 8;
 
-/** @param now returns the type and settings in use */
-export function createPopup(form, now) {
+/**
+ * @param pictures.has   says if there is a picture for an input
+ * @param pictures.draw  returns it as { title, view, sentence, svg }. For a choice under "Make a" the id is '' and the type comes second
+ */
+export function createPopup(form, pictures) {
   const box = $('guide');
   let shown = null, timer = 0, touch = false; // shown: { id, type, anchor }
 
@@ -14,10 +16,12 @@ export function createPopup(form, now) {
   function find(target) {
     const anchor = target.closest?.('[data-field], .check, .seg label');
     if (!anchor) return null;
+    const field = anchor.closest('[data-field]');
+    if (field) return pictures.has(field.dataset.field) ? { id: field.dataset.field, anchor: field } : null;
     const radio = anchor.querySelector('input[type=radio]');
     if (radio?.name === 'type') return { id: '', type: radio.value, anchor };
-    const id = radio ? { size: 'x', scale: 'scale' }[radio.value] : anchor.dataset.field ?? anchor.querySelector('input').id;
-    return hasPicture(id) ? { id, anchor } : null;
+    const id = radio ? { size: 'x', scale: 'scale' }[radio.value] : anchor.querySelector('input').id;
+    return pictures.has(id) ? { id, anchor } : null;
   }
   function show(next) {
     clearTimeout(timer);
@@ -29,7 +33,7 @@ export function createPopup(form, now) {
   function refresh() {
     if (!shown) return;
     if (!shown.anchor.offsetParent) return hide(); // the input has gone, for example after changing the type
-    const { type, settings } = now(), g = guide(shown.id, shown.type ?? type, settings);
+    const g = pictures.draw(shown.id, shown.type);
     $('guide-title').textContent = g.title;
     $('guide-view').textContent = g.view;
     $('guide-art').innerHTML = g.svg; // drawn from numbers and fixed words only

@@ -10,9 +10,18 @@ Turns an SVG drawing, or on the website an image, into a 3D-printable clay cutte
 
 The outer edge of any of them but the roller can be scalloped.
 
+- **rib**, on the website only: the flat tool that shapes the outside of a pot on the wheel. One edge is cut to a line that you draw on the page or upload, the bottom rests on the wheel, and the clay takes the shape as it spins.
+
 ## Website
 
 A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shapes), click lines to leave them out, pick your nozzle size to hear when something is too thin to print, tell drawn lines from filled shapes by color, set everything with sliders or by typing mm or inches, see the drawing at its finished size, make the 3D model and download it as an STL or as a file for Bambu Studio. Drawings stay in the browser; nothing is sent anywhere.
+
+**Rib**, under Make a, has a drawing board of its own. Draw the working edge with straight and curved pieces, point by point or freehand, or upload it as an SVG or a picture of a line or a pot. The rib and the pot it makes show in 3D as you go. It downloads as an STL, as a file for Bambu Studio, or as an outline in SVG at real size for cutting it from wood or sheet.
+
+- Sizes are for wet clay. The page works out the size after firing from the shrinkage you set, and does not change the rib.
+- A taper on one side prints flat on the bed. One on both sides needs supports.
+- A rib held at an angle to the clay makes curves shallower than drawn. Set the angle to see the pot you would get.
+- An SVG with a width in mm, cm or inches keeps its size. Anything else takes the height of the pot that is open.
 
 ```sh
 npm install
@@ -112,6 +121,10 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `src/roller.js` | Size of a roller, where its patterns stand, and bending the finished mesh into a tube and sawing its ends off |
 | `src/scallop.js` | Scallops along an outline |
 | `src/options.js` | Settings, defaults and limits |
+| `src/rib/line.js` | The working edge of a rib: straight and curved pieces between points, and fitting points to a drawn line |
+| `src/rib/rib.js`, `src/rib/pot.js` | The rib's outline and closed mesh, and the pot it leaves behind |
+| `src/rib/from-drawing.js` | Finds lines in an SVG or a picture |
+| `src/rib/options.js`, `src/rib/shapes.js` | Settings of a rib with their limits, and the shapes to start from |
 | `src/stl.js` | Mesh to binary STL |
 | `src/bambu.js`, `src/bambu-h2d.js`, `src/bambu-p1s.js`, `src/zip.js` | Mesh to a Bambu Studio project, the settings for each printer, and the zip file around it |
 | `bin/clay-cutter.js` | Command line tool |
@@ -122,8 +135,11 @@ Pressing flips a shape. Stamps, cutter stamps, trays and rollers are mirrored by
 | `web/guide.js` | The pictures that show what each input does, drawn from the settings in use |
 | `web/popup.js` | Shows those pictures beside an input on hover, focus or tap |
 | `web/drawing.js`, `web/model.js` | Flat preview, with the unrolled surface of a roller, and 3D view, which shows the parts of a tray in different colors |
+| `web/rib/app.js` | What the page does while making a rib: settings, undo, uploads and downloads. `web/app.js` switches to it |
+| `web/rib/editor.js`, `web/rib/model.js` | The drawing board, and the 3D view of the rib and the pot |
+| `web/rib/guide.js`, `web/rib/style.css` | The pictures of a rib's inputs, and the styles only a rib needs |
 | `web/worker.js` | Runs `src/` in the background so the page stays responsive |
 
-When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to. `npm test` fails if one is missing.
+When you add or change an input, add or update its picture in `web/guide.js`, for every type it applies to, or in `web/rib/guide.js` for a rib. `npm test` fails if one is missing.
 
 `src/` uses no Node-only features, so the website runs the same code. Fillets, tapers and cutting edges are sloped surfaces that run from one outline to the next, within 0.005 mm of the true curve. `npm test` reads each STL back and checks that it is closed and has the asked-for dimensions.
