@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeModel as make, readSvg, normalize } from '../src/index.js';
+import { makeModel as make, readSvg, normalize, rollerSize } from '../src/index.js';
 import { scallops } from '../src/scallop.js';
 
 // These tests measure at the drawing's own size, with a thinner cutting edge.
@@ -220,7 +220,7 @@ test('the top edge of a stamp is rounded, on top of any taper', () => {
   near(slice(makeModel(circle, { ...o, stampTaper: 14.04 }), 3.01) / ring(40, 1), 3.5, 0.15);
   assert.doesNotMatch(m.notes.join(), /ridge/); assert.match(makeModel(circle, { type: 'stamp', topRound: 1.5 }).notes.join(), /ridge/);
 });
-const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10, relief: 2, stampTaper: 0, ...o });
+const bars = svg('<path d="M0 0H30V40H0ZM50 0H100V40H50Z"/>', 'viewBox="0 0 100 40"'), roller = (o, art = bars) => make(art, { type: 'roller', x: 100, rollerEnds: 5, rollerHole: 10 * Math.PI, relief: 2, stampTaper: 0, ...o });
 // The share of the surface that faces down at more than 47 degrees from upright, above the bed.
 const hang = m => { let steep = 0, all = 0; const p = m.positions; for (let i = 0; i < p.length; i += 9) {
   const [a, b] = [3, 6].map(k => [0, 1, 2].map(j => p[i + k + j] - p[i + j])), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], size = Math.hypot(...n);
@@ -243,7 +243,7 @@ test('a roller: turning the drawing, repeats and blank space set its size', () =
   const across = o => roller({ rollerPattern: 'sunken', ...o }).overall.map(n => +(n * Math.PI).toFixed(1)), long = o => +roller(o).overall[2].toFixed(1);
   near(across({ rollerGap: 20 })[0], 120, 0.1); near(across({ rollerRepeat: 2, rollerGap: 5 })[0], 210, 0.1);
   near(across({ rollerAround: 'height' })[0], 40, 0.1); assert.equal(long({ rollerAround: 'height' }), 110);
-  assert.match(roller({ rollerAround: 'height' }).notes.join(), /hole is only 9.5 mm/);
+  assert.match(roller({ rollerAround: 'height', rollerHole: 90 }).notes.join(), /hole is only 9.5 mm/);
   assert.throws(() => roller({ x: 20, rollerPattern: 'sunken' }), /mm across. Use a larger size/);
 });
 test('a roller: rows, columns and shifted columns', () => {
@@ -278,9 +278,20 @@ test('a roller: seen from outside, the pattern reads like the drawing unless mir
   assert.ok(side(false) > 5); assert.ok(side(true) < -5);
 });
 
+test('a roller: the hole is a share of its diameter, and leaves a wall', () => {
+  const hole = (o, size = [100, 40]) => rollerSize(normalize({ type: 'roller', ...o }), size).hole;
+  near(hole({}), 8, 0.001); near(hole({ rollerRepeat: 4 }), 31.8, 0.001); near(hole({ rollerHole: 50 }), 15.9, 0.001); assert.equal(hole({ rollerHole: 0 }), 0);
+  near(hole({ rollerHole: 90 }, [40, 40]), 9.5, 0.001); assert.match(make(bars, { type: 'roller', x: 40, rollerHole: 90 }).notes.join(), /only 9.5 mm/);
+});
+
+test('a roller has a margin at the top and bottom unless told otherwise', () => {
+  const long = o => make(bars, { type: 'roller', x: 100, ...o }).overall[2];
+  near(long({}), 46, 0.02); near(long({ rollerEnds: 0 }), 40, 0.02); near(long({ rollerEnds: 8, rollerRows: 2 }), 96, 0.02);
+});
+
 test('a roller: slopes are smooth where they meet and at the ends', () => {
   const flower = readFileSync(new URL('../examples/06-flower.svg', import.meta.url), 'utf8');
-  const m = makeModel(flower, { type: 'roller', x: 20, rollerRepeat: 4, rollerRows: 1, rollerShift: 50, rollerGap: 3 }), p = m.positions, top = m.overall[0] / 2, ground = top - 2;
+  const m = makeModel(flower, { type: 'roller', x: 20, rollerRepeat: 4, rollerRows: 1, rollerShift: 50, rollerGap: 3, rollerEnds: 0 }), p = m.positions, top = m.overall[0] / 2, ground = top - 2;
   let slopes = 0, steps = 0;
   for (let i = 0; i < p.length; i += 9) {
     const [a, b, c] = [0, 3, 6].map(j => p.subarray(i + j, i + j + 3)), r = [a, b, c].map(q => Math.hypot(q[0], q[1]));
@@ -292,4 +303,21 @@ test('a roller: slopes are smooth where they meet and at the ends', () => {
     if ((n[0] * (a[0] + b[0] + c[0]) + n[1] * (a[1] + b[1] + c[1])) / size / Math.hypot(a[0] + b[0] + c[0], a[1] + b[1] + c[1]) > Math.cos(25 * Math.PI / 180)) steps += size; // nearly level instead of at 45°
   }
   assert.ok(slopes > 0); assert.ok(steps / slopes < 0.01, `${(100 * steps / slopes).toFixed(2)}% of the slopes is flat steps`);
+});
+
+test('slopes are smooth where they meet on a stamp, a cutter stamp and a cutter', () => {
+  const flower = readFileSync(new URL('../examples/06-flower.svg', import.meta.url), 'utf8');
+  for (const [o, flats] of [
+    [{ type: 'stamp', x: 20, relief: 2, stampTaper: 45 }, [3, 5]],
+    [{ type: 'cutterstamp', x: 40, stampTaper: 40, wallTaper: 4 }, [3, 7, 11]],
+    [{ type: 'cutter', x: 40, wallTaper: 6 }, [3, 18]],
+  ]) {
+    const p = make(flower, o).positions; let steps = 0;
+    for (let i = 0; i < p.length; i += 9) {
+      const z = p[i + 2]; // level triangles are only right on top of the base, the drawing and the blade
+      if (p[i + 5] !== z || p[i + 8] !== z || z < 0.001 || flats.some(f => Math.abs(z - f) < 0.001)) continue;
+      steps += Math.abs((p[i + 3] - p[i]) * (p[i + 7] - p[i + 1]) - (p[i + 6] - p[i]) * (p[i + 4] - p[i + 1])) / 2;
+    }
+    assert.ok(steps < 1, `${o.type}: ${steps.toFixed(2)} mm² of flat steps`);
+  }
 });

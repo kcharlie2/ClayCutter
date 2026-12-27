@@ -18,7 +18,7 @@ export const GROUPS = [
   }],
   ['Roller', {
     rollerPattern: { raised: 'Sticks out', sunken: 'Sinks in' }, rollerAround: { width: 'The width of the drawing', height: 'The height of the drawing' },
-    rollerRepeat: [16, 1], rollerRows: [16, 1], rollerShift: [100, 5], rollerGap: [80, 0.5], rollerRowGap: [80, 0.5], rollerEnds: [40, 0.5], rollerHole: [40, 0.5],
+    rollerRepeat: [16, 1], rollerRows: [16, 1], rollerShift: [100, 5], rollerGap: [80, 0.5], rollerRowGap: [80, 0.5], rollerEnds: [40, 0.5], rollerHole: [90, 1],
   }],
   ['Tray', {
     trayShape: { outline: 'Outermost line of the drawing', round: 'Round, around the drawing', rect: 'Rectangle, around the drawing' }, trayMargin: [50, 0.5], trayRim: [50, 0.5], trayGap: [2, 0.05],

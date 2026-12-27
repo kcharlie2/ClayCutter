@@ -159,7 +159,7 @@ function rollerEnd(s, { cx = 118, cy = 96, fit = 82, hot = '', radius = 16 } = {
     const from = spot.at(-1)[1], to = mid + 2 * Math.PI / SPOTS.length - (spot.at(-1)[1] - mid); // the plain surface up to the next one
     return [...spot, ...[1, 2, 3, 4, 5].map(i => [radius, from + (to - from) * i / 6])].map(p => at(...p));
   });
-  const hole = Math.min(s.rollerHole, Math.max(0, 2 * (radius - (sunken ? depth : 0) - 1.5))) / 2;
+  const hole = Math.min(2 * radius * s.rollerHole / 100, Math.max(0, 2 * (radius - (sunken ? depth : 0) - 1.5))) / 2;
   const line = SPOTS.map(d => raisedLine(s, base, depth, -half, half, sunken).map(([x, r]) => at(r, d * Math.PI / 180 + x / radius)));
   return { at, k, radius, depth, base, far, hole, cx, cy,
     out: poly(pts, 'solid') + (hot === 'pattern' ? line.map(p => poly(p, sunken ? 'hot soft' : 'hot')).join('') : '') + (hole > 0 ? oval(cx, cy, hole * k, hole * k, hot === 'hole' ? 'hot' : 'sheet') : '') };
@@ -342,7 +342,7 @@ const PICTURES = {
     return [NOTE, 'How far the plate sticks out past the drawing. A bigger number makes a bigger plate.', v.out + wide(v.Y(0) + 16, v.X(v.inner), v.X(v.half), v.Y(v.z0), 'Plate margin', mm(s.plateMargin), [v.X(v.half) + 26, v.Y(0) + 16, 'start'])];
   },
   rollerPattern: s => [END, 'Sticks out: the pattern is pressed into the clay. Sinks in: the clay fills the pattern, so it stands up from the surface.',
-    choices([['raised', 'Sticks out'], ['sunken', 'Sinks in']], s.rollerPattern, (id, cx, on) => rollerEnd({ ...s, rollerPattern: id, relief: 3, stampTaper: 0, topRound: 0, rollerHole: 8 }, { cx, cy: 84, fit: 56, hot: on ? 'pattern' : '' }).out)],
+    choices([['raised', 'Sticks out'], ['sunken', 'Sinks in']], s.rollerPattern, (id, cx, on) => rollerEnd({ ...s, rollerPattern: id, relief: 3, stampTaper: 0, topRound: 0, rollerHole: 25 }, { cx, cy: 84, fit: 56, hot: on ? 'pattern' : '' }).out)],
   rollerAround: s => ['The roller on its side', 'Which side of the drawing wraps around the roller. That side sets how thick the roller is, and the other one how long it is.',
     choices([['width', 'Width goes around'], ['height', 'Height goes around']], s.rollerAround, (id, cx, on) => lying(cx, 84, 42, 104, id === 'width', on))],
   rollerRepeat(s) {
@@ -372,11 +372,11 @@ const PICTURES = {
   },
   rollerEnds(given) {
     const [s, off] = example(given, 'rollerEnds', 3), v = unrolled({ ...s, rollerRows: Math.min(s.rollerRows, 2) }, { hot: 'ends', fitW: 190, fitH: 140, y0: 24 });
-    return [FLAT, 'A smooth band at each end of the roller, past the pattern. A bigger number makes a longer roller. At 0 the pattern runs right to the ends.' + off, v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.ends), v.X(v.wide) + 3, 'Each end', mm(s.rollerEnds))];
+    return [FLAT, 'Plain roller above and below the pattern, the same at both ends. A bigger number makes a longer roller. At 0 the pattern runs right to the ends.' + off, v.out + tall(v.X(v.wide) + 18, v.Y(0), v.Y(v.ends), v.X(v.wide) + 3, 'Margin', mm(s.rollerEnds))];
   },
   rollerHole(given) {
-    const [s, off] = example(given, 'rollerHole', 8), v = rollerEnd({ ...s, relief: 2, stampTaper: 0, topRound: 0 }, { hot: 'hole', radius: Math.max(16, s.rollerHole / 2 + 5) }), r = v.hole * v.k;
-    return [END, 'For a dowel or rod to roll it with. 0 makes the roller solid. It gets smaller by itself when the roller is too thin for it.' + off, v.out + wide(v.cy, v.cx - r, v.cx + r, v.cy, 'Hole', mm(s.rollerHole), [232, v.cy, 'start']) + guides(`M${f(v.cx + r)} ${f(v.cy)}H228`)];
+    const [s, off] = example(given, 'rollerHole', 25), v = rollerEnd({ ...s, relief: 2, stampTaper: 0, topRound: 0 }, { hot: 'hole' }), r = v.hole * v.k;
+    return [END, 'For a dowel or rod to roll it with, as a share of how thick the roller is without a pattern that sticks out. Its size is written below the slider. 0 makes the roller solid. It gets smaller by itself when the roller is too thin for it.' + off, v.out + wide(v.cy, v.cx - r, v.cx + r, v.cy, 'Hole', inUnit('rollerHole', s.rollerHole), [232, v.cy, 'start']) + guides(`M${f(v.cx + r)} ${f(v.cy)}H228`)];
   },
   outerBorder: s => [TOP, { cut: 'The outermost line of the drawing is the cutter, and what is inside it is stamped.', stamp: 'The outermost line is stamped too, so it leaves a border in the clay. The cutter goes just outside it, at the gap you set.' }[s.outerBorder],
     choices([['cut', 'It is the cutter'], ['stamp', 'Stamped, cut outside']], s.outerBorder, (id, cx, on) => {

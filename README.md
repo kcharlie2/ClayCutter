@@ -45,7 +45,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 | Round the top edge of raised lines | `--top-round 0.5` (stamp, cutter stamp, roller) |
 | Make a textured roller | `--type roller --roller-pattern raised\|sunken`, `--relief 2` for how far. Keep `--stamp-taper` at 45 or so to print it without supports. `--roller-around height` wraps the drawing the other way |
 | Tile the pattern on a roller | `--roller-repeat 6 --roller-rows 4` for columns around it and rows along it. `--roller-shift 50` moves every other column by half a row; an odd number of columns then becomes the next even one, so the pattern meets up |
-| Set how thick and long a roller is | `--x 100` for the size of one pattern. `--roller-gap 10` adds space between columns, `--roller-row-gap 10` between rows, `--roller-ends 3` a blank band at each end, and `--roller-hole 8` is the hole for a rod |
+| Set how thick and long a roller is | `--x 100` for the size of one pattern. `--roller-gap 10` adds space between columns, `--roller-row-gap 10` between rows, `--roller-ends 5` a margin at the top and bottom, and `--roller-hole 25` is the hole for a rod, in percent of the roller's diameter |
 | Say which nozzle you print with | `--nozzle 0.2`. A note tells you when something is thinner than it |
 | Get a file for Bambu Studio | `-o flower.3mf --printer h2d\|p1s --nozzle 0.4 --filament bambu\|generic` |
 | Stamp the outer border as well | `--outer-border stamp` puts the cutter of a cutter stamp just outside it, at `--gap 1` |
@@ -71,7 +71,7 @@ node bin/clay-cutter.js --help      # every setting and its default
 
 A tray is 100 mm on its longest side and mirrored, with plates 5 mm thick, a 15 mm offset, a 0.3 mm gap, and no design. Scallops are off for every type.
 
-A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, sides that slope at 45° so it prints standing up without supports, one pattern with its width going around, and an 8 mm hole.
+A roller is 100 mm on its longest side and mirrored, with a pattern 2 mm high that sticks out, sides that slope at 45° so it prints standing up without supports, one pattern with its width going around, a 3 mm margin at the top and bottom, and a hole of 25% of its diameter, about 8 mm.
 
 They are all in `src/options.js`.
 
