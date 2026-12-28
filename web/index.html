@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Clay cutter maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp, stamp+cutter, tray or textured roller, or a line into a rib tool for the wheel.">
+<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp, stamp+cutter, tray or textured roller, text into a stamp, or a line into a rib tool for the wheel.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -52,6 +52,10 @@
   <svg id="rib-flat" tabindex="0" role="application" aria-label="The working edge of the rib. Brackets choose a point, arrow keys move it, Delete removes it."></svg>
   <p class="caption" id="rib-caption"></p>
 </section>
+<section id="text-drawing" class="board" hidden aria-label="Flat preview of the text">
+  <svg id="text-flat" role="img" aria-label="Your text at its finished size"></svg>
+  <p class="caption" id="text-caption"></p>
+</section>
 
 <form id="form">
   <div id="fields">
@@ -64,6 +68,7 @@
         <label><input type="radio" name="type" value="tray">Tray</label>
         <label><input type="radio" name="type" value="roller">Roller</label>
         <label><input type="radio" name="type" value="rib">Rib tool</label>
+        <label><input type="radio" name="type" value="text">Text stamp</label>
       </div>
       <p class="hint">Point at or tap any input to see what it changes.</p>
     </fieldset>
@@ -123,11 +128,67 @@
     </fieldset>
     <div id="rib-groups"></div>
     </fieldset>
+    <fieldset id="text-fields" class="side" hidden disabled>
+    <fieldset>
+      <legend id="text-label">Text</legend>
+      <div id="text-marks" data-field="text-marks" role="toolbar" aria-label="Letter style">
+        <button type="button" data-mark="b" aria-pressed="false" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-mark="i" aria-pressed="false" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" data-mark="u" aria-pressed="false" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <span class="hint">Select letters, then choose.</span>
+      </div>
+      <div id="text-box" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="text-label" spellcheck="false"></div>
+      <div class="seg">
+        <label data-field="text-each"><input type="radio" name="text-each" value="all">One stamp</label>
+        <label data-field="text-each"><input type="radio" name="text-each" value="line">One stamp per line</label>
+      </div>
+      <p class="note" id="text-problem" role="alert" hidden></p>
+    </fieldset>
+    <fieldset>
+      <legend>Kind</legend>
+      <div class="seg">
+        <label data-field="text-stamp"><input type="radio" name="text-type" value="stamp">Stamp</label>
+        <label data-field="text-letters"><input type="radio" name="text-type" value="letters">Letters only</label>
+      </div>
+      <div data-field="text-style">
+        <p class="lead">Style</p>
+        <div class="seg">
+          <label><input type="radio" name="text-style" value="flat">Flat</label>
+          <label><input type="radio" name="text-style" value="balloon">Balloon</label>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Font</legend>
+      <div class="files">
+        <label class="btn main">Upload font<input type="file" id="text-file" accept=".ttf,.otf,.woff"></label>
+        <button type="button" id="text-local" hidden>Fonts on this computer</button>
+      </div>
+      <input type="search" id="text-search" placeholder="Find a font" aria-label="Find a font" hidden>
+      <div id="text-fonts" role="radiogroup" aria-label="Font"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Size</legend>
+      <div id="text-sizes"></div>
+      <div id="text-align" data-field="text-align">
+        <p class="lead">Alignment</p>
+        <div class="seg">
+          <label><input type="radio" name="text-align" value="left">Left</label>
+          <label><input type="radio" name="text-align" value="center">Center</label>
+          <label><input type="radio" name="text-align" value="right">Right</label>
+        </div>
+      </div>
+      <div class="check"><label for="text-mirror">Mirror left to right</label><input type="checkbox" id="text-mirror"></div>
+      <p class="hint" id="text-mirror-hint"></p>
+    </fieldset>
+    <div id="text-groups"></div>
+    </fieldset>
     <div id="printing"></div>
     <button type="button" id="reset">Reset these settings</button>
   </div>
   <div id="bar"><button type="submit" class="btn main" id="make">Make 3D model</button>
     <div id="rib-bar" hidden><button type="submit" class="btn main" id="rib-save">Download STL</button><button type="button" id="rib-save-bambu">Download for Bambu</button><button type="button" id="rib-save-svg">Outline SVG</button></div>
+    <div id="text-bar" hidden><button type="submit" class="btn main" id="text-save" disabled>Download STL</button><button type="button" id="text-save-bambu" disabled>Download for Bambu</button></div>
   </div>
 </form>
 
@@ -163,6 +224,14 @@
   <div id="rib-result" class="result">
     <div role="status"><p id="rib-dims" class="dims"></p><p id="rib-state" class="state"></p><ul id="rib-notes" class="notes"></ul></div>
     <div class="files"><button type="button" id="rib-view">Reset view</button></div>
+  </div>
+</section>
+<section id="text-model" class="view" aria-label="3D model of the text" hidden>
+  <div id="text-stage" class="stage"></div>
+  <p id="text-empty" class="empty">Your 3D model will show here.</p>
+  <div id="text-result" class="result" hidden>
+    <div role="status"><p id="text-dims" class="dims"></p><p id="text-state" class="state"></p><ul id="text-notes" class="notes"></ul></div>
+    <div class="files"><button type="button" id="text-front">Stamping side</button><button type="button" id="text-back">Back</button></div>
   </div>
 </section>
 <div id="guide" role="tooltip" hidden>

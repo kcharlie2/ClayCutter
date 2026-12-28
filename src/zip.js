@@ -1,4 +1,4 @@
-// A small zip writer, for the 3MF file.
+// A small zip writer, for the 3MF file and for several STLs at once.
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
 export const crc32 = bytes => { let c = -1; for (const b of bytes) c = TABLE[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
 
@@ -8,7 +8,7 @@ async function deflate(bytes) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 }
 
-/** @param files { path: text } @returns {Promise<Uint8Array>} */
+/** @param files { path: text or bytes } @returns {Promise<Uint8Array>} */
 export async function zip(files) {
   const write = new TextEncoder(), body = [], index = [];
   let at = 0;
@@ -20,8 +20,8 @@ export async function zip(files) {
     list.push(...parts);
     return parts.reduce((s, p) => s + p.length, 0);
   };
-  for (const [path, text] of Object.entries(files)) {
-    const name = write.encode(path), raw = write.encode(text), small = await deflate(raw), data = small ?? raw;
+  for (const [path, content] of Object.entries(files)) {
+    const name = write.encode(path), raw = typeof content === 'string' ? write.encode(content) : content, small = await deflate(raw), data = small ?? raw;
     // Version 2.0, UTF-8 names, method, 1 January 2026, checksum, sizes, name length, no extras.
     const about = [[2, 20], [2, 0x800], [2, small ? 8 : 0], [2, 0], [2, (2026 - 1980) << 9 | 1 << 5 | 1], [4, crc32(raw)], [4, data.length], [4, raw.length], [2, name.length], [2, 0]];
     push(index, [[4, 0x02014b50], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]], name);
