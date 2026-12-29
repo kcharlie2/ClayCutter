@@ -75,6 +75,12 @@ const PICTURES = {
       word(65, 100, 'Clay', 44, 'hot heavy') + name(65, 'Bold') + `<g transform="translate(180 100) skewX(-12) translate(-180 -100)">${word(180, 100, 'Clay', 44, 'hot')}</g>` + name(180, 'Italic')
       + word(295, 100, 'Clay', 44, 'hot') + rect(250, 111, 340, 116, 'hot') + name(295, 'Underline')];
   },
+  font: () => {
+    const sheet = (x, y, t, family) => rect(x, y, x + 74, y + 44, 'far') + word(x + 37, y + 31, t, 26, 'solid', 'middle', `font-family="${family}"`);
+    const row = (y, family) => word(275, y, 'Clay', 36, 'hot', 'middle', `font-family="${family}"`);
+    return ['Files to fonts', 'Add your own fonts, as many at once as you like. Pick or drop TTF, OTF and WOFF files, the zip files they were downloaded in, or a whole folder. They stay in this browser until you remove them, and are not sent anywhere.',
+      sheet(20, 22, 'Aa', 'site-rye, serif') + sheet(50, 72, 'Aa', 'site-lobster, cursive') + sheet(80, 122, 'zip', 'monospace') + arrow(172, 95, 212, 95, end) + row(58, 'site-rye, serif') + row(107, 'site-lobster, cursive') + row(156, 'site-bebas-neue, sans-serif')];
+  },
   each: () => {
     const plate = (x0, y0, x1, y1) => rect(x0, y0, x1, y1, 'far');
     return [TOP, 'One stamp keeps all the lines together. One stamp per line makes a separate stamp from each line, for a whole list of glazes or names at once.',
@@ -91,7 +97,7 @@ const PICTURES = {
   lowerExtrude: s => { const v = side('stamp', s, 'lowerExtrude'); return [SIDE, s.lowerExtrude > 0 ? 'How far the text stands out on the back, where you read it while stamping.' : 'At 0 the back is flat and blank.', v.out + tall(v.right + 16, v.Y(v.L), v.Y(0), v.right + 3, 'Text on the back', mm(s.lowerExtrude))]; },
   lowerBorder: s => { const v = side('stamp', s, 'lowerBorder'), e = Math.min(s.lowerBorder, v.half); return [SIDE, s.lowerBorder > 0 ? 'The rim around the back. It shows the edge of the stamp and holds the plate up while it prints.' : 'At 0 there is no rim, so the edge of the plate prints over thin air.', v.out + wide(Math.max(24, v.Y(v.top) - 14), v.X(v.half - e), v.right, v.Y(v.L + v.B), 'Border', mm(s.lowerBorder))]; },
 };
-const NAMES = { stamp: 'Text stamp', letters: 'Letters only', align: 'Alignment', each: 'One stamp or several', style: 'Style', marks: 'Bold, italic and underline', mirror: 'Mirror left to right' };
+const NAMES = { font: 'Your own fonts', stamp: 'Text stamp', letters: 'Letters only', align: 'Alignment', each: 'One stamp or several', style: 'Style', marks: 'Bold, italic and underline', mirror: 'Mirror left to right' };
 
 export const hasPicture = id => id in PICTURES;
 

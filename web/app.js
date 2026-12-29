@@ -416,7 +416,7 @@ const filed = e => e.dataTransfer.types.includes('Files'); // rather than some w
 addEventListener('dragenter', e => { if (!filed(e)) return; e.preventDefault(); drag(true); });
 addEventListener('dragleave', e => { if (filed(e)) drag(false); });
 addEventListener('dragover', e => { if (filed(e)) e.preventDefault(); });
-addEventListener('drop', e => { if (!filed(e)) return; e.preventDefault(); depth = 1; drag(false); const f = e.dataTransfer.files[0]; if (f) (own ? parts[own].openFile : openFile)(f); });
+addEventListener('drop', e => { if (!filed(e)) return; e.preventDefault(); depth = 1; drag(false); if (own && parts[own].drop) return parts[own].drop(e.dataTransfer); const f = e.dataTransfer.files[0]; if (f) (own ? parts[own].openFile : openFile)(f); });
 { const watch = new ResizeObserver(drawFlat); watch.observe($('flat')); watch.observe($('surface')); }
 
 const printing = () => Object.fromEntries(PRINTER.map(id => [id, all[type][id]]));

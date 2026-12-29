@@ -27,7 +27,7 @@ A page to upload an SVG or an image (PNG, JPG and so on, traced into filled shap
 **Text stamp**, under Make a, has a text box instead of a drawing. The model updates as you type.
 
 - Any letters can be **bold**, *italic* or underlined. The page uses the font's own bold and italic where it has them, and otherwise thickens or slants the letters.
-- 15 fonts come with the site, from the open source [Fontsource](https://fontsource.org) packages. A TTF, OTF or WOFF file can be uploaded or dropped on the page, and Chrome and Edge on a computer can list the installed ones.
+- 15 fonts come with the site, from the open source [Fontsource](https://fontsource.org) packages. Add your own by picking or dropping any number of TTF, OTF and WOFF files, zip files of them such as those from dafont.com, or a folder. They are kept in the browser until you remove them, and Chrome and Edge on a computer can list the installed ones.
 - **Balloon** letters are rounded like a foil balloon cut in half, with every stroke rising to the same height. On a stamp the rounded tops sit on straight sides, up to the letter depth.
 - **One stamp per line** makes a whole list at once. The STLs come in a zip, and the file for Bambu Studio has them all on one plate.
 - The letter height is the span of all the capitals: 10 mm for a stamp and 80 mm for letters only, to start with. The settings are in `src/text/options.js`.
@@ -136,6 +136,7 @@ Pressing flips a shape. Stamps, stamp+cutters, trays and rollers are mirrored by
 | `src/rib/from-drawing.js` | Finds lines in an SVG or a picture |
 | `src/rib/options.js`, `src/rib/shapes.js` | Settings of a rib with their limits, and the shapes to start from |
 | `src/text/text.js` | Reads a font and lays out text as outlines, with bold, italic and underline |
+| `src/text/font-files.js`, `src/unzip.js` | Finds the fonts in a pile of files and zip files |
 | `src/text/geometry.js`, `src/text/balloon.js` | Those outlines to a closed mesh, and the rounded surface of balloon letters |
 | `src/text/plate.js` | Lays a list of stamps out on one plate |
 | `src/text/options.js` | Settings of a text stamp with their defaults and limits |
