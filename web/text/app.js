@@ -7,7 +7,7 @@ import { toStl } from '../../src/stl.js';
 import { zip } from '../../src/zip.js';
 import { INCH, tenths, small, boxed, toMm } from '../inches.js';
 import { SIZE, GROUPS } from './controls.js';
-import { createFontList } from './font-list.js';
+import { createFontList, dropped } from './font-list.js';
 import { createEditor } from './editor.js';
 import { drawPreview } from './drawing.js';
 import { createModelView } from './model.js';
@@ -111,7 +111,7 @@ export function createText(page) {
     worker.onerror = () => stop('This page could not start its model maker. Reload it, or try a newer browser.');
     view = createModelView($('stage'));
     fonts = createFontList({
-      list: $('fonts'), search: $('search'), file: $('file'), local: $('local'), fail: problem,
+      list: $('fonts'), search: $('search'), file: $('file'), local: $('local'), fail: problem, say(text) { $('added').hidden = !text; $('added').textContent = text; },
       pick(id, opened) { S.font = id; font = opened; update(); },
     });
     fonts.start(S.font);
@@ -212,7 +212,7 @@ export function createText(page) {
   createEditor($('box'), $('marks'), runs => { S.text = runs; update(); }).write(S.text);
   render();
   return {
-    openFile: f => fonts?.add(f),
+    drop: async transfer => { const files = await dropped(transfer); fonts?.add(files); },
     /** What the pictures of the inputs are drawn from. */
     now: () => ({ type: S.type, settings: S.all[S.type] }),
     show(now) { on = now; if (!on) return; if (!worker) start(); else update(); },

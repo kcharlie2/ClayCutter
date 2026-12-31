@@ -160,10 +160,12 @@
     </fieldset>
     <fieldset>
       <legend>Font</legend>
-      <div class="files">
-        <label class="btn main">Upload font<input type="file" id="text-file" accept=".ttf,.otf,.woff"></label>
+      <div class="files" data-field="text-font">
+        <label class="btn main">Upload fonts<input type="file" id="text-file" accept=".ttf,.otf,.woff,.zip" multiple></label>
         <button type="button" id="text-local" hidden>Fonts on this computer</button>
       </div>
+      <p class="hint">Pick or drop as many as you like. Zip files from sites like <a href="https://www.dafont.com" target="_blank" rel="noopener">dafont.com</a> work as they are.</p>
+      <p class="note" id="text-added" role="status" hidden></p>
       <input type="search" id="text-search" placeholder="Find a font" aria-label="Find a font" hidden>
       <div id="text-fonts" role="radiogroup" aria-label="Font"></div>
     </fieldset>

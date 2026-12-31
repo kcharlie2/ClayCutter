@@ -15,9 +15,9 @@ test('every input has a picture that can be drawn at any setting', () => {
     const normal = { style, mirror: false, align: 'center', ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
     assert.ok(guide('', type, normal).svg.length > 400);
     const own = Object.keys(OPTIONS).filter(id => OPTIONS[id].types.includes(type));
-    for (const id of [...own, 'mirror', 'align', 'style', 'marks', 'each', 'stamp', 'letters']) {
+    for (const id of [...own, 'mirror', 'align', 'style', 'marks', 'font', 'each', 'stamp', 'letters']) {
       assert.ok(hasPicture(id), id);
-      for (const v of id === 'align' ? ALIGN : id === 'style' ? STYLES : ['marks', 'each', 'stamp', 'letters'].includes(id) ? [true] : id === 'mirror' ? [true, false] : [defaultFor(id, type), OPTIONS[id].min, 40, 500, NaN, '']) {
+      for (const v of id === 'align' ? ALIGN : id === 'style' ? STYLES : ['marks', 'font', 'each', 'stamp', 'letters'].includes(id) ? [true] : id === 'mirror' ? [true, false] : [defaultFor(id, type), OPTIONS[id].min, 40, 500, NaN, '']) {
         const g = guide(id, type, { ...normal, [id]: v });
         assert.ok(g.title && g.sentence, id);
         assert.doesNotMatch(g.svg + g.sentence, /NaN|Infinity|undefined/, `${type} ${id} ${v}`);
