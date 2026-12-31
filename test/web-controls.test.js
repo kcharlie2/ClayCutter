@@ -15,15 +15,15 @@ test('the website has a control for every setting', () => {
 });
 
 test('every input has a picture that can be drawn at any setting', () => {
-  const sizes = ['x', 'y', 'lock', 'scale', 'mirror'];
-  for (const type of TYPES) {
-    const normal = { lock: true, mirror: false, ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
+  const sizes = ['cutoff', 'speck', 'swap', 'even', 'kinds', 'lines', 'scallopSpacing', 'x', 'y', 'lock', 'scale', 'mirror'];
+  for (const [type, extra] of [...TYPES.map(t => [t, {}]), ['cutterstamp', { twoPieces: true }]]) {
+    const normal = { lock: true, mirror: false, ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])), ...extra };
     const own = Object.keys(OPTIONS).filter(id => OPTIONS[id].types.includes(type));
     assert.ok(guide('', type, normal).svg.length > 500);
     for (const id of [...sizes, ...own]) {
       assert.ok(hasPicture(id), id);
-      const { value, min, choices } = OPTIONS[id] ?? {};
-      for (const v of choices ?? (typeof value === 'number' ? [value, min, 40, 500, NaN, ''] : [true, false])) {
+      const { value, min, max, choices } = OPTIONS[id] ?? { cutoff: { choices: [1, 50, 99] }, speck: { choices: [0, 0.5, 10] }, scallopSpacing: { choices: [0, 2, 14.7, 500] } }[id] ?? {};
+      for (const v of choices ?? (typeof value === 'number' ? [value, min, 40, max ?? 500, NaN, ''] : [true, false])) {
         const g = guide(id, type, { ...normal, [id]: v });
         assert.ok(g.title && g.sentence, id);
         assert.doesNotMatch(g.svg + g.sentence, /NaN|Infinity|undefined/, `${type} ${id} ${v}`);

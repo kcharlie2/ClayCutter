@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120mm" viewBox="0 0 120 50">
+  <!-- Its left and right edges meet, so it goes around a roller without a break. -->
+  <path d="M0 14C15 14 15 36 30 36S45 14 60 14S75 36 90 36S105 14 120 14" fill="none" stroke="#000" stroke-width="2.4"/>
+  <g id="pair">
+    <path d="M14 25C10 34 12 42 6 47C2 39 4 30 14 25Z"/>
+    <path d="M30 35C26 24 28 12 34 4C40 14 38 26 30 35Z"/>
+    <path d="M46 25C52 28 58 36 56 47C48 44 43 35 46 25Z"/>
+    <circle cx="14" cy="8" r="3.2"/><circle cx="50" cy="6" r="2.4"/><circle cx="34" cy="45" r="2.8"/>
+  </g>
+  <use href="#pair" x="60"/>
+</svg>

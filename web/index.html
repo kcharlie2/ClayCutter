@@ -4,37 +4,101 @@
 <meta charset="utf-8">
 <title>Clay cutter maker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Turn an SVG drawing into a 3D-printable clay cutter, stamp or cutter stamp.">
+<meta name="description" content="Turn an SVG or image into a 3D-printable clay cutter, stamp, stamp+cutter, tray or textured roller, text into a stamp, or a line into a rib tool for the wheel.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <header><h1>Clay cutter maker</h1></header>
 
-<section id="drawing" aria-label="Drawing preview">
-  <svg id="flat" role="img" aria-label="Your drawing at its finished size"></svg>
+<section id="drawing" class="board" aria-label="Drawing preview">
+  <svg id="flat" tabindex="0" role="group" aria-label="Your drawing at its finished size. Arrow keys go through its lines, and Space leaves one out or brings it back."></svg>
+  <p id="flat-status" role="status" class="unseen"></p>
   <p class="caption" id="caption"></p>
+  <div id="unrolled" hidden>
+    <svg id="surface" role="img" aria-label="The surface of the roller unrolled flat, with every copy of the drawing."></svg>
+    <p class="caption" id="surface-caption"></p>
+  </div>
+</section>
+<section id="rib-drawing" class="board" hidden aria-label="The working edge">
+  <div id="rib-tools">
+    <div class="seg" id="rib-tool">
+      <label><input type="radio" name="rib-tool" value="move" checked>Edit</label>
+      <label><input type="radio" name="rib-tool" value="points">Draw points</label>
+      <label><input type="radio" name="rib-tool" value="free">Draw freehand</label>
+    </div>
+    <div class="files">
+      <button type="button" id="rib-undo">Undo</button><button type="button" id="rib-redo">Redo</button>
+      <label class="tick"><input type="checkbox" id="rib-snap">Snap to 1 mm</label>
+    </div>
+  </div>
+  <div id="rib-context">
+    <p id="rib-tip"></p>
+    <div id="rib-next" class="files" hidden>
+      <div class="seg"><label><input type="radio" name="rib-next" value="l">Straight</label><label><input type="radio" name="rib-next" value="c" checked>Curved</label></div>
+      <button type="button" id="rib-finish">Finish</button><button type="button" id="rib-cancel">Cancel</button>
+    </div>
+    <div id="rib-point" class="files" hidden>
+      <div class="seg" id="rib-point-kind"><label><input type="radio" name="rib-flow" value="1">Smooth</label><label><input type="radio" name="rib-flow" value="0">Corner</label></div>
+      <label class="exact">Across <span class="num"><input type="number" id="rib-px" min="1" step="any" inputmode="decimal"><i>mm</i></span></label>
+      <label class="exact">Up <span class="num"><input type="number" id="rib-py" min="0" step="any" inputmode="decimal"><i>mm</i></span></label>
+      <button type="button" id="rib-remove">Delete point</button>
+    </div>
+    <div id="rib-piece" class="files" hidden>
+      <div class="seg"><label><input type="radio" name="rib-kind" value="l">Straight</label><label><input type="radio" name="rib-kind" value="c">Curved</label></div>
+      <button type="button" id="rib-split">Add a point</button>
+    </div>
+  </div>
+  <svg id="rib-flat" tabindex="0" role="application" aria-label="The working edge of the rib. Brackets choose a point, arrow keys move it, Delete removes it."></svg>
+  <p class="caption" id="rib-caption"></p>
+</section>
+<section id="text-drawing" class="board" hidden aria-label="Flat preview of the text">
+  <svg id="text-flat" role="img" aria-label="Your text at its finished size"></svg>
+  <p class="caption" id="text-caption"></p>
 </section>
 
 <form id="form">
   <div id="fields">
     <fieldset>
+      <legend>Make a</legend>
+      <div class="seg" id="types">
+        <label><input type="radio" name="type" value="cutter">Cutter</label>
+        <label><input type="radio" name="type" value="stamp">Stamp</label>
+        <label><input type="radio" name="type" value="cutterstamp">Stamp+cutter</label>
+        <label><input type="radio" name="type" value="tray">Tray</label>
+        <label><input type="radio" name="type" value="roller">Roller</label>
+        <label><input type="radio" name="type" value="rib">Rib tool</label>
+        <label><input type="radio" name="type" value="text">Text stamp</label>
+      </div>
+      <p class="hint">Point at or tap any input to see what it changes.</p>
+    </fieldset>
+    <fieldset id="art-fields" class="side">
+    <fieldset>
       <legend>Drawing</legend>
       <div class="files">
-        <label class="btn main">Upload SVG<input type="file" id="file" accept=".svg,image/svg+xml"></label>
+        <label class="btn main">Upload SVG or image<input type="file" id="file" accept=".svg,image/*"></label>
         <select id="example" aria-label="Open an example"><option value="">Examples</option></select>
       </div>
       <p class="hint" id="name"></p>
-      <p class="note" id="problem" role="alert" hidden></p>
-    </fieldset>
-    <fieldset>
-      <legend>Make a</legend>
-      <div class="seg">
-        <label><input type="radio" name="type" value="cutter">Cutter</label>
-        <label><input type="radio" name="type" value="stamp">Stamp</label>
-        <label><input type="radio" name="type" value="cutterstamp">Cutter stamp</label>
+      <div id="tracing" hidden>
+        <p class="hint">The image was turned into filled shapes.</p>
+        <div class="field one" data-field="cutoff"><label for="cutoff">Darkness cutoff</label><output for="cutoff"></output><input type="range" id="cutoff" min="1" max="99" step="1"></div>
+        <div class="field one" data-field="speck"><label for="speck">Ignore spots smaller than</label><output for="speck"></output><input type="range" id="speck" min="0" max="10" step="0.1"></div>
+        <div class="check" data-field="swap"><label for="swap">Swap dark and light</label><input type="checkbox" id="swap"></div>
+        <div class="check" data-field="even"><label for="even">Even out shadows</label><input type="checkbox" id="even"></div>
       </div>
-      <p class="hint">Point at or tap any input to see what it changes.</p>
+      <div class="field" data-field="kinds" hidden>
+        <ul class="kinds">
+          <li id="kind-line"><span><b></b> <span></span></span></li>
+          <li id="kind-shape" class="shape"><span><b></b> <span></span></span></li>
+        </ul>
+      </div>
+      <div class="field" data-field="lines" hidden>
+        <p id="lines-count"></p>
+        <p class="hint">Click a line in the preview to leave it out or bring it back.</p>
+        <div class="files"><button type="button" id="use-all">Use all</button><button type="button" id="use-none">Use none</button></div>
+      </div>
+      <p class="note" id="problem" role="alert" hidden></p>
     </fieldset>
     <fieldset>
       <legend>Size</legend>
@@ -47,17 +111,129 @@
       <p class="hint" id="mirror-hint"></p>
     </fieldset>
     <div id="groups"></div>
+    </fieldset>
+    <fieldset id="rib-fields" class="side" hidden disabled>
+    <fieldset>
+      <legend>Working edge</legend>
+      <div class="files"><label class="btn main">Upload a line<input type="file" id="rib-file" accept=".svg,image/*"></label></div>
+      <p class="hint" id="rib-name">An SVG, or a picture of a drawn line or a pot. You can also draw it in the preview, or start from a shape:</p>
+      <div id="rib-found" hidden><p id="rib-found-text"></p><button type="button" id="rib-another">Use the next line</button></div>
+      <p class="note" id="rib-problem" role="alert" hidden></p>
+      <div id="rib-shapes"></div>
+      <div class="files turn"><button type="button" id="rib-flip-x">Flip sideways</button><button type="button" id="rib-flip-y">Flip upside down</button><button type="button" id="rib-rotate">Turn 90°</button></div>
+    </fieldset>
+    <fieldset>
+      <legend>Size of the pot</legend>
+      <div id="rib-sizes"></div>
+    </fieldset>
+    <div id="rib-groups"></div>
+    </fieldset>
+    <fieldset id="text-fields" class="side" hidden disabled>
+    <fieldset>
+      <legend id="text-label">Text</legend>
+      <div id="text-marks" data-field="text-marks" role="toolbar" aria-label="Letter style">
+        <button type="button" data-mark="b" aria-pressed="false" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-mark="i" aria-pressed="false" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" data-mark="u" aria-pressed="false" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <span class="hint">Select letters, then choose.</span>
+      </div>
+      <div id="text-box" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="text-label" spellcheck="false"></div>
+      <div class="seg">
+        <label data-field="text-each"><input type="radio" name="text-each" value="all">One stamp</label>
+        <label data-field="text-each"><input type="radio" name="text-each" value="line">One stamp per line</label>
+      </div>
+      <p class="note" id="text-problem" role="alert" hidden></p>
+    </fieldset>
+    <fieldset>
+      <legend>Kind</legend>
+      <div class="seg">
+        <label data-field="text-stamp"><input type="radio" name="text-type" value="stamp">Stamp</label>
+        <label data-field="text-letters"><input type="radio" name="text-type" value="letters">Letters only</label>
+      </div>
+      <div data-field="text-style">
+        <p class="lead">Style</p>
+        <div class="seg">
+          <label><input type="radio" name="text-style" value="flat">Flat</label>
+          <label><input type="radio" name="text-style" value="balloon">Balloon</label>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Font</legend>
+      <div class="files" data-field="text-font">
+        <label class="btn main">Upload fonts<input type="file" id="text-file" accept=".ttf,.otf,.woff,.zip" multiple></label>
+        <button type="button" id="text-local" hidden>Fonts on this computer</button>
+      </div>
+      <p class="hint">Pick or drop as many as you like. Zip files from sites like <a href="https://www.dafont.com" target="_blank" rel="noopener">dafont.com</a> work as they are.</p>
+      <p class="note" id="text-added" role="status" hidden></p>
+      <input type="search" id="text-search" placeholder="Find a font" aria-label="Find a font" hidden>
+      <div id="text-fonts" role="radiogroup" aria-label="Font"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Size</legend>
+      <div id="text-sizes"></div>
+      <div id="text-align" data-field="text-align">
+        <p class="lead">Alignment</p>
+        <div class="seg">
+          <label><input type="radio" name="text-align" value="left">Left</label>
+          <label><input type="radio" name="text-align" value="center">Center</label>
+          <label><input type="radio" name="text-align" value="right">Right</label>
+        </div>
+      </div>
+      <div class="check"><label for="text-mirror">Mirror left to right</label><input type="checkbox" id="text-mirror"></div>
+      <p class="hint" id="text-mirror-hint"></p>
+    </fieldset>
+    <div id="text-groups"></div>
+    </fieldset>
+    <div id="printing"></div>
     <button type="button" id="reset">Reset these settings</button>
   </div>
-  <div id="bar"><button type="submit" class="btn main" id="make">Make 3D model</button></div>
+  <div id="bar"><button type="submit" class="btn main" id="make">Make 3D model</button>
+    <div id="rib-bar" hidden><button type="submit" class="btn main" id="rib-save">Download STL</button><button type="button" id="rib-save-bambu">Download for Bambu</button><button type="button" id="rib-save-svg">Outline SVG</button></div>
+    <div id="text-bar" hidden><button type="submit" class="btn main" id="text-save" disabled>Download STL</button><button type="button" id="text-save-bambu" disabled>Download for Bambu</button></div>
+  </div>
 </form>
 
-<section id="model" aria-label="3D model">
-  <div id="stage"></div>
-  <p id="empty">Your 3D model will show here.</p>
-  <div id="result" hidden>
-    <div role="status"><p id="dims"></p><p id="state"></p><ul id="notes"></ul></div>
-    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button></div>
+<section id="model" class="view" aria-label="3D model">
+  <div id="stage" class="stage"></div>
+  <ul id="key" hidden><li data-of="tray" data-part="1">Part 1, the flat bottom</li><li data-of="tray" data-part="3">Design, one piece with part 1</li><li data-of="tray" data-part="2">Part 2, the ring around it</li><li data-of="cutterstamp" data-part="1">Stamp</li><li data-of="cutterstamp" data-part="2">Cutter</li></ul>
+  <p id="empty" class="empty">Your 3D model will show here.</p>
+  <div id="result" class="result" hidden>
+    <div role="status"><p id="dims" class="dims"></p><p id="state" class="state"></p><ul id="notes" class="notes"></ul></div>
+    <div class="files"><button type="button" id="view">Reset view</button><button type="button" id="save">Download STL</button><button type="button" id="save-bambu">Download for Bambu</button></div>
+    <details id="usb"><summary>Print from a <span data-print="disk"></span> on the Bambu <span data-print="name"></span></summary>
+      <ol>
+        <li>Open the Bambu <span data-print="name"></span> file in Bambu Studio. The printer, nozzle, PLA, gyroid infill and Arachne walls are already set.</li>
+        <li>Press <b>Slice plate</b>.</li>
+        <li>Choose <b>File &gt; Export &gt; Export plate sliced file</b> and save it to the <span data-print="disk"></span><span data-print="where"></span>.</li>
+        <li>Put it in the printer and pick the file on its screen.</li>
+      </ol>
+      <p>The printer can't read the STL or the Bambu <span data-print="name"></span> file directly. It needs the sliced file, which ends in .gcode.3mf.</p>
+    </details>
+  </div>
+</section>
+<section id="rib-model" class="view" aria-label="3D view of the rib" hidden>
+  <div id="rib-stage" class="stage"></div>
+  <p id="rib-empty" class="empty" hidden></p>
+  <div id="rib-see">
+    <div class="seg">
+      <label><input type="radio" name="rib-see" value="both" checked>Rib and pot</label>
+      <label><input type="radio" name="rib-see" value="pot">Pot</label>
+      <label><input type="radio" name="rib-see" value="rib">Rib</label>
+    </div>
+    <label class="tick" id="rib-cut-box"><input type="checkbox" id="rib-cut">Cut the pot open</label>
+  </div>
+  <div id="rib-result" class="result">
+    <div role="status"><p id="rib-dims" class="dims"></p><p id="rib-state" class="state"></p><ul id="rib-notes" class="notes"></ul></div>
+    <div class="files"><button type="button" id="rib-view">Reset view</button></div>
+  </div>
+</section>
+<section id="text-model" class="view" aria-label="3D model of the text" hidden>
+  <div id="text-stage" class="stage"></div>
+  <p id="text-empty" class="empty">Your 3D model will show here.</p>
+  <div id="text-result" class="result" hidden>
+    <div role="status"><p id="text-dims" class="dims"></p><p id="text-state" class="state"></p><ul id="text-notes" class="notes"></ul></div>
+    <div class="files"><button type="button" id="text-front">Stamping side</button><button type="button" id="text-back">Back</button></div>
   </div>
 </section>
 <div id="guide" role="tooltip" hidden>
